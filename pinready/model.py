@@ -60,6 +60,7 @@ class ScanInput:
     domains: list[str] = field(default_factory=list)      # hosts the app talks to (from pin configs)
     custom_trust_anchors: bool = False
     chain: LiveChain | None = None
+    alt_chain: LiveChain | None = None  # the www / no-www counterpart of a website
     limits: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)

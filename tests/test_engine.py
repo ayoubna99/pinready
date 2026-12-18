@@ -195,3 +195,33 @@ def test_critical_dead_pin_wins_headline(index):
     uncovered = PinSet(["b.test"], [Pin(spki("expired_ca_p384"))], "nsc", "y")
     r = evaluate(ScanInput(input_type="apk", target="t.apk", pin_sets=[covered, uncovered]), index, now=NOW)
     assert r.headline == "Your app may already be broken for some users."
+
+
+def test_www_and_apex_differ(index):
+    scan = ScanInput(input_type="domain", target="shop.test",
+                     chain=live_chain("shop.test", "leaf_p256_under_p384", "int_p256", "root_p384"),
+                     alt_chain=live_chain("www.shop.test", "leaf_p256_under_p384", "int_p384", "root_p384"))
+    r = evaluate(scan, index, now=NOW)
+    assert r.verdict == "fail"
+    assert r.headline.startswith("www.shop.test is fine, but shop.test will show a security warning")
+    assert "shop.test" in r.fix and {c["host"] for c in r.live_checks} == {"shop.test", "www.shop.test"}
+    assert any("Checked both" in n for n in r.notes)
+
+
+def test_www_and_apex_both_fine(index):
+    scan = ScanInput(input_type="domain", target="shop.test",
+                     chain=live_chain("shop.test", "leaf_p256_under_p384", "int_p384", "root_p384"),
+                     alt_chain=live_chain("www.shop.test", "leaf_p256_under_p384", "int_p384", "root_p384"))
+    r = evaluate(scan, index, now=NOW)
+    assert r.verdict == "pass" and r.headline == "Your website is good to go."
+
+
+def test_only_counterpart_answers(index):
+    from pinready.model import LiveChain
+    from pinready.scan import finish_domain_scan
+    scan = finish_domain_scan(ScanInput(input_type="domain", target="shop.test",
+                                        chain=LiveChain(host="shop.test", ok=False, error="refused")),
+                              live_chain("www.shop.test", "leaf_p256_under_p384", "int_p256", "root_p384"))
+    r = evaluate(scan, index, now=NOW)
+    assert r.verdict == "fail" and not r.errors
+    assert any("Could not connect to shop.test" in n for n in r.notes)

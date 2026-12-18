@@ -153,8 +153,10 @@ def evaluate(scan: ScanInput, index: CAIndex, live: dict[str, LiveChain] | None 
     findings: list[Finding] = []
     browser_refs = refs(*BROWSER_KEYS)
 
-    if scan.input_type == "domain" and scan.chain:
-        findings += _chain_findings(scan.chain, index, app=False)
+    site_chains = [lc for lc in (scan.chain, scan.alt_chain) if lc and lc.ok] if scan.input_type == "domain" else []
+    both = len(site_chains) == 2
+    for lc in site_chains:
+        findings += _chain_findings(lc, index, app=False, name=lc.host if both else None)
 
     for ps in scan.pin_sets:
         findings += _pinset_findings(ps, index, _hosts_for(ps, live), live, now)
@@ -172,7 +174,7 @@ def evaluate(scan: ScanInput, index: CAIndex, live: dict[str, LiveChain] | None 
     findings.sort(key=lambda f: order[f.severity])
     crit = sum(1 for f in findings if f.severity == CRITICAL)
     high = sum(1 for f in findings if f.severity == HIGH)
-    if scan.errors and not scan.pin_sets and not scan.bundled_certs and not (scan.chain and scan.chain.ok):
+    if scan.errors and not scan.pin_sets and not scan.bundled_certs and not site_chains:
         verdict = "error"
     else:
         verdict = "fail" if crit else "warn" if high else "pass"
@@ -185,6 +187,9 @@ def evaluate(scan: ScanInput, index: CAIndex, live: dict[str, LiveChain] | None 
     if verdict != "error" and scan.input_type in APP_TYPES and not any(ps.pins for ps in scan.pin_sets):
         notes.append("No certificate pins found: the app trusts the system's certificate store and "
                      "follows the operating system's trust updates.")
+    if both:
+        notes.append(f"Checked both {site_chains[0].host} and {site_chains[1].host}: they are separate "
+                     f"servers and can have different certificates.")
     if any(ps.source == "code" and len(ps.pins) > 1 for ps in scan.pin_sets):
         limits.append("Pins found in code are checked as one group because the server each pin belongs to "
                       "can't be read; a backup pin may belong to a different server.")
@@ -193,7 +198,7 @@ def evaluate(scan: ScanInput, index: CAIndex, live: dict[str, LiveChain] | None 
         app_id=scan.app_id, app_version=scan.app_version, verdict=verdict, icon=icon,
         headline=headline, fix=fix, headline_refs=hrefs, findings=findings,
         critical_count=crit, high_count=high, ca_names=ca_names,
-        live_checks=[_live_summary(lc, index) for lc in live.values()],
+        live_checks=[_live_summary(lc, index) for lc in (site_chains if both else live.values())],
         limits=limits, notes=notes + list(index_notes or []), errors=list(scan.errors),
         index={"generated_at": index.generated_at, "origin": index.origin},
     )
@@ -299,11 +304,11 @@ def _chain_names(lc: LiveChain) -> str:
         if lc.leaf else "unknown"
 
 
-def _chain_findings(lc: LiveChain, index: CAIndex, app: bool) -> list[Finding]:
+def _chain_findings(lc: LiveChain, index: CAIndex, app: bool, name: str | None = None) -> list[Finding]:
     out: list[Finding] = []
     if not lc.ok:
         return out
-    subject = f"Your app's server {lc.host}" if app else "Your website"
+    subject = f"Your app's server {lc.host}" if app else name or "Your website"
     in_path = [c for c in lc.cas if c["curve"] == P256 and c.get("in_verified_path") is not False]
     extra = [c for c in lc.cas if c["curve"] == P256 and c.get("in_verified_path") is False]
     p256_roots = [c for c in in_path if c.get("self_signed") or _index_type(index, c) == "root"]
@@ -325,7 +330,8 @@ def _chain_findings(lc: LiveChain, index: CAIndex, app: bool) -> list[Finding]:
             f"Chrome, Edge, Firefox and Apple platforms reject any chain with a P-256 CA key from "
             f"{SOURCES['chrome'].label}.{windows}",
             f"Get a new certificate before {'February 23' if p256_roots else 'March 15'}"
-            f"{' for ' + lc.host + ' (if you do not run it, its owner has to)' if app else ''}.",
+            f"{' for ' + lc.host + ' (if you do not run it, its owner has to)' if app else ''}"
+            f"{' for ' + lc.host if name else ''}.",
             lc.host, [lc.host], [ca(c) for c in in_path], [],
             refs(*BROWSER_KEYS, *(("windows_roots",) if p256_roots else ()))))
     if extra:
@@ -428,6 +434,15 @@ def _headline(scan: ScanInput, findings: list[Finding], verdict: str, live: dict
         if verdict == "error":
             return "⚠️", "We couldn't check your website.", "Make sure the address is right and the site is reachable.", []
         f = codes.get("P256_CA_CHAIN")
+        hosts = [lc.host for lc in (scan.chain, scan.alt_chain) if lc and lc.ok]
+        bad = sorted({fd.location for fd in findings if fd.code == "P256_CA_CHAIN"})
+        if f and len(hosts) == 2 and len(bad) == 1:
+            good = next(h for h in hosts if h != bad[0])
+            win = any(r["key"] == "windows_roots" for r in f.refs)
+            when = SOURCES["windows_roots"].label if win else SOURCES["chrome"].label
+            return ("❌", f"{good} is fine, but {bad[0]} will show a security warning starting {when}.",
+                    f"Get a new certificate for {bad[0]} before {'February 23' if win else 'March 15'}.",
+                    refs("windows_roots", *BROWSER_KEYS) if win else browser_refs)
         if f:
             if any(r["key"] == "windows_roots" for r in f.refs):
                 return ("❌", f"Your website will stop working on Windows on {SOURCES['windows_roots'].label}, "

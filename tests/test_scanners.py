@@ -175,3 +175,26 @@ def test_nested_bundle_limit(index):
     xapk = make_zip({f"split{i}.apk": inner for i in range(70)})
     scan = scan_bytes(xapk, "app.xapk", index)
     assert scan.errors and "too many" in scan.errors[0]
+
+
+@pytest.mark.parametrize("host,alt", [
+    ("godaddy.com", "www.godaddy.com"), ("www.godaddy.com", "godaddy.com"),
+    ("bbc.co.uk", "www.bbc.co.uk"), ("www.bbc.co.uk", "bbc.co.uk"),
+    ("api.example.com", None), ("www.com", None), ("1.2.3.4", None), ("localhost", None),
+])
+def test_alt_host(host, alt):
+    from pinready.scan.domain import alt_host
+    assert alt_host(host) == alt
+
+
+def test_domain_scan_checks_counterpart(index, monkeypatch):
+    from pinready.model import LiveChain
+    from pinready.scan import domain, scan_target
+    seen = []
+
+    def fake(host, *a, **k):
+        seen.append(host)
+        return LiveChain(host=host, ok=False, error="no route")
+    monkeypatch.setattr(domain, "fetch_chain", fake)
+    scan = scan_target("godaddy.com", index)
+    assert sorted(seen) == ["godaddy.com", "www.godaddy.com"] and scan.alt_chain is None and scan.errors

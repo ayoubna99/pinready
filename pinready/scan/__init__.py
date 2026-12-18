@@ -76,9 +76,28 @@ def scan_target(target: str, index: CAIndex) -> ScanInput:
         if host.removeprefix("www.") in CODE_HOSTS:
             out.notes.append("To scan a repository's code, pass https://github.com/OWNER/REPO "
                              "(or a GitLab URL), or clone it and pass the folder.")
-    out.chain = fetch_chain(host)
+    from concurrent.futures import ThreadPoolExecutor
+
+    from .domain import alt_host
+    alt = alt_host(host)
+    with ThreadPoolExecutor(max_workers=2) as ex:
+        main = ex.submit(fetch_chain, host)
+        other = ex.submit(fetch_chain, alt) if alt else None
+        out.chain = main.result()
+        alt_chain = other.result() if other else None
+    return finish_domain_scan(out, alt_chain)
+
+
+def finish_domain_scan(out: ScanInput, alt_chain=None) -> ScanInput:
+    """Attach the www / no-www counterpart (only if it answered) and record connection errors."""
+    if alt_chain is not None and alt_chain.ok:
+        out.alt_chain = alt_chain
     if not out.chain.ok:
-        out.errors.append(f"Could not connect to {host}: {out.chain.error}")
+        msg = f"Could not connect to {out.chain.host}: {out.chain.error}"
+        if out.alt_chain:
+            out.notes.append(msg)
+        else:
+            out.errors.append(msg)
     return out
 
 

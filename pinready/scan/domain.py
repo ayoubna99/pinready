@@ -19,6 +19,25 @@ from ..model import LiveChain
 MAX_HOST_LEN = 253
 
 
+# Second-level labels under country codes where the registrable domain has three labels (example.co.uk).
+_SLD = {"co", "com", "net", "org", "gov", "ac", "edu", "or", "ne", "go", "gob", "nic"}
+
+
+def alt_host(host: str) -> str | None:
+    """The www / no-www counterpart of a website's host, or None (subdomains, IP addresses)."""
+    try:
+        ipaddress.ip_address(host)
+        return None
+    except ValueError:
+        pass
+    labels = host.split(".")
+    if labels[0] == "www":
+        return host[4:] if len(labels) >= 3 else None
+    if len(labels) == 2 or (len(labels) == 3 and labels[1] in _SLD and len(labels[2]) == 2):
+        return "www." + host
+    return None
+
+
 def parse_host(target: str) -> str | None:
     """Hostname from a domain or URL, lowercased, IDNA-encoded. None if invalid."""
     t = target.strip()

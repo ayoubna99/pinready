@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Package the pinready engine + CA index for the website (web/py/pinready.zip)."""
+"""Package the pinready engine + CA index for the website (web/py/pinready.zip).
 
-from __future__ import annotations
+Runs on any Python 3.6+ with only the standard library, so it also works on
+shared hosting during a cPanel deploy."""
 
 import sys
 import zipfile
@@ -14,16 +15,20 @@ SKIP = {"cli.py", "__main__.py", "remote.py", "build.py", "ccadb.py", "domain.py
 
 
 def main() -> int:
-    out = Path(sys.argv[sys.argv.index("--out") + 1]).resolve() if "--out" in sys.argv else OUT
+    out = Path(sys.argv[sys.argv.index("--out") + 1]) if "--out" in sys.argv else OUT
     out.parent.mkdir(parents=True, exist_ok=True)
     pkg = ROOT / "pinready"
     n = 0
-    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+    try:
+        z = zipfile.ZipFile(str(out), "w", zipfile.ZIP_DEFLATED, compresslevel=9)
+    except TypeError:  # Python 3.6 has no compresslevel
+        z = zipfile.ZipFile(str(out), "w", zipfile.ZIP_DEFLATED)
+    with z:
         for p in sorted(pkg.rglob("*")):
             if p.is_dir() or "__pycache__" in p.parts:
                 continue
             if p.suffix == ".py" and p.name not in SKIP or p.name == "index.json":
-                z.write(p, p.relative_to(ROOT).as_posix())
+                z.write(str(p), p.relative_to(ROOT).as_posix())
                 n += 1
     print(f"wrote {out} ({n} files, {out.stat().st_size:,} bytes)")
     return 0

@@ -1,11 +1,7 @@
 # cPanel Git Version Control: "Deploy HEAD Commit" copies the website (web/) to the
 # pinready.ngdev.org document root and builds the in-browser engine there.
-# If your subdomain's document root is different, change DEPLOYPATH.
+# If your subdomain's document root is different, change the path below.
 ---
 deployment:
   tasks:
-    - export DEPLOYPATH=$HOME/pinready.ngdev.org
-    - /bin/mkdir -p $DEPLOYPATH/assets $DEPLOYPATH/py
-    - /bin/cp -f web/index.html web/privacy.html web/.htaccess $DEPLOYPATH/
-    - /bin/cp -Rf web/assets/. $DEPLOYPATH/assets/
-    - /usr/bin/python3 scripts/build_web.py --out $DEPLOYPATH/py/pinready.zip
+    - /bin/sh scripts/cpanel_deploy.sh $HOME/pinready.ngdev.org

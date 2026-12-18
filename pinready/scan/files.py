@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import plistlib
+import re
 from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 
@@ -75,16 +76,36 @@ def scan_file(path: Path, index: CAIndex, data: bytes | None = None) -> ScanInpu
 # Code in these folders does not ship in the app, so pins found there are not counted.
 TEST_DIRS = {"test", "tests", "__tests__", "androidtest", "testdata", "test-data", "testfixtures",
              "fixtures", "__fixtures__", "spec", "specs", "sample", "samples", "example", "examples",
-             "demo", "demos", "benchmark", "benchmarks", "e2e"}
+             "demo", "demos", "benchmark", "benchmarks", "e2e", "testing"}
 # A file with this many CA keys or certificates is a CA list or trust store, not a pin set.
 CA_LIST_MIN = 20
 
 Entry = tuple[str, int, Callable[[], bytes]]
 
 
+_CAMEL_TEST = re.compile(r"[a-z0-9]Tests?$")  # Gradle/KMP source sets: androidTest, jvmTest, commonTest
+_TOKENS = re.compile(r"[-_. ]+")
+_COMMENT = re.compile(rb"^\s*(?://|/\*|\*|#|--|<!--)")
+
+
+def _is_test_dir(name: str) -> bool:
+    low = name.lower()
+    if low in TEST_DIRS or _CAMEL_TEST.search(name):
+        return True
+    # android-test, android-test-app, regression-tests, sample_app, ...
+    return any(t in TEST_DIRS for t in _TOKENS.split(low))
+
+
 def _is_test_path(rel: str) -> bool:
-    parts = [x.lower() for x in rel.replace("\\", "/").split("/")[:-1]]
-    return any(x in TEST_DIRS for x in parts)
+    return any(_is_test_dir(x) for x in rel.replace("\\", "/").split("/")[:-1])
+
+
+def _split_comments(data: bytes) -> tuple[bytes, bytes]:
+    """(code, comments) of a text source file. Pins in comments are documentation examples."""
+    code, comments = [], []
+    for line in data.splitlines():
+        (comments if _COMMENT.match(line) else code).append(line)
+    return b"\n".join(code), b"\n".join(comments)
 
 
 def _skip_dir(name: str) -> bool:
@@ -94,8 +115,8 @@ def _skip_dir(name: str) -> bool:
 def scan_entries(out: ScanInput, entries: Iterable[Entry], index: CAIndex) -> None:
     """Scan a source tree given as (relative path, size, read) entries: a folder or a repo archive."""
     collector = PinCollector(index)
-    ignored_pins: set[str] = set()
     ignored_files: list[str] = []
+    comment_files: list[str] = []
     ca_lists: list[str] = []
     count = 0
     for rel, size, read in entries:
@@ -132,17 +153,21 @@ def scan_entries(out: ScanInput, entries: Iterable[Entry], index: CAIndex) -> No
                     else:
                         _plist(out, data, rel)
             elif low.endswith(SOURCE_EXT):
+                code, comments = _split_comments(read())
                 found = PinCollector(index)
-                found.scan(read(), rel)
+                found.scan(code, rel)
                 pins = found.result()
                 if len(pins) >= CA_LIST_MIN:
                     ca_lists.append(rel)
                 elif is_test:
-                    ignored_pins.update(p.value for p in pins)
                     if pins:
                         ignored_files.append(rel)
                 else:
                     collector.merge(found)
+                    in_comment = PinCollector(index)
+                    in_comment.scan(comments, rel)
+                    if in_comment.result():
+                        comment_files.append(rel)
         except (OSError, UnsafeArchive) as e:
             out.limits.append(f"Could not read {rel} ({type(e).__name__}).")
     declared = {p.value for s in out.pin_sets for p in s.pins}
@@ -155,6 +180,10 @@ def scan_entries(out: ScanInput, entries: Iterable[Entry], index: CAIndex) -> No
         shown = ", ".join(sorted(ignored_files)[:3]) + (" …" if len(ignored_files) > 3 else "")
         out.notes.append(f"Not counted: pins or certificates in {len(ignored_files)} test or sample "
                          f"file(s) that do not ship in the app ({shown}).")
+    if comment_files:
+        shown = ", ".join(sorted(comment_files)[:3]) + (" …" if len(comment_files) > 3 else "")
+        out.notes.append(f"Not counted: pins in code comments (documentation examples) in "
+                         f"{len(comment_files)} file(s): {shown}.")
     if ca_lists:
         shown = ", ".join(sorted(ca_lists)[:3]) + (" …" if len(ca_lists) > 3 else "")
         out.notes.append(f"Not counted: {len(ca_lists)} file(s) that list many CAs (a trust store or CA "

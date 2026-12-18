@@ -325,7 +325,7 @@ def _chain_findings(lc: LiveChain, index: CAIndex, app: bool) -> list[Finding]:
             f"Chrome, Edge, Firefox and Apple platforms reject any chain with a P-256 CA key from "
             f"{SOURCES['chrome'].label}.{windows}",
             f"Get a new certificate before {'February 23' if p256_roots else 'March 15'}"
-            f"{' for ' + lc.host if app else ''}.",
+            f"{' for ' + lc.host + ' (if you do not run it, its owner has to)' if app else ''}.",
             lc.host, [lc.host], [ca(c) for c in in_path], [],
             refs(*BROWSER_KEYS, *(("windows_roots",) if p256_roots else ()))))
     if extra:

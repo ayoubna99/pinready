@@ -110,3 +110,26 @@ def test_code_host_path_on_website_check_explains(index, monkeypatch):
     scan = scan_target("https://github.com/orgs/acme", index)  # not a repo URL
     assert scan.input_type == "domain" and scan.target == "github.com"
     assert any("To scan a repository" in n for n in scan.notes)
+
+
+def test_pins_in_doc_comments_not_counted(index, monkeypatch):
+    pin = spki("int_p256")
+    _fake_repo(monkeypatch, {"lib/src/commonMain/kotlin/CertificatePinner.kt": (
+        "/**\n * Example:\n *     .add(\"example.com\", \"sha256/" + pin + "\")\n */\n"
+        "// also sha256/" + pin + "\nclass CertificatePinner\n").encode()})
+    scan = scan_target("https://github.com/acme/lib", index)
+    assert not scan.pin_sets
+    assert any("code comments" in n for n in scan.notes)
+
+
+@pytest.mark.parametrize("folder", ["android-test-app/src/main/res/xml", "lib/src/jvmTest/kotlin",
+                                    "regression-test/src", "okhttp-testing-support/src/main"])
+def test_more_test_folder_names(index, monkeypatch, folder):
+    pin = spki("int_p256")
+    _fake_repo(monkeypatch, {f"{folder}/A.kt": f'"sha256/{pin}"'.encode()})
+    assert not scan_target("https://github.com/acme/lib", index).pin_sets
+
+
+def test_latest_is_not_a_test_folder(index, monkeypatch):
+    _fake_repo(monkeypatch, {"latest/A.kt": f'"sha256/{spki("int_p256")}"'.encode()})
+    assert scan_target("https://github.com/acme/lib", index).pin_sets

@@ -56,6 +56,7 @@ class Report:
     notes: list[str]
     errors: list[str]
     index: dict
+    also: str | None = None       # one extra line under the fix (e.g. "check your app")
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -179,6 +180,9 @@ def evaluate(scan: ScanInput, index: CAIndex, live: dict[str, LiveChain] | None 
     else:
         verdict = "fail" if crit else "warn" if high else "pass"
     icon, headline, fix, hrefs = _headline(scan, findings, verdict, live, browser_refs)
+    also = None
+    if scan.input_type == "domain" and any(f.code == "P256_CA_CHAIN_CLOUDFLARE" for f in findings):
+        also = "If your app pins this certificate, it will break when Cloudflare swaps it."
 
     ca_names = sorted({c["name"][:128] for f in findings if f.severity in (CRITICAL, HIGH)
                        for c in f.cas if c.get("known") and c.get("name")})[:20]
@@ -201,6 +205,7 @@ def evaluate(scan: ScanInput, index: CAIndex, live: dict[str, LiveChain] | None 
         live_checks=[_live_summary(lc, index) for lc in (site_chains if both else live.values())],
         limits=limits, notes=notes + list(index_notes or []), errors=list(scan.errors),
         index={"generated_at": index.generated_at, "origin": index.origin},
+        also=also,
     )
 
 
@@ -319,6 +324,23 @@ def _chain_findings(lc: LiveChain, index: CAIndex, app: bool, name: str | None =
                 "spki_sha256_b64": c["spki_sha256_b64"], "cert_sha256_hex": c["cert_sha256_hex"],
                 "curve": c["curve"], "ca_type": (e or {}).get("ca_type"), "known": bool(e)}
 
+    if in_path and lc.cloudflare and not p256_roots:
+        # Cloudflare reissues its managed certificates on P-384 keys by January 15, 2027.
+        names = ", ".join(c.get("subject_cn") or "?" for c in in_path)
+        who = (f"Your app's server {lc.host}" if app else name or "Your website")
+        out.append(Finding(
+            HIGH, "P256_CA_CHAIN_CLOUDFLARE",
+            f"{who} is on a certificate that browsers will block, but Cloudflare is replacing it "
+            f"automatically by {SOURCES['cloudflare'].label}.",
+            f"The certificate chain of {lc.host} includes {names}, a CA key on the P-256 curve, which Chrome, "
+            f"Edge, Firefox and Apple platforms reject from {SOURCES['chrome'].label}. {lc.host} is served by "
+            f"Cloudflare, which reissues its managed certificates with P-384 keys by "
+            f"{SOURCES['cloudflare'].label}. If you uploaded your own certificate to Cloudflare instead, "
+            f"get a new one before March 15.",
+            f"Nothing to do if {lc.host + ' uses' if app else 'you use'} Cloudflare's managed certificates. "
+            f"Check again after {SOURCES['cloudflare'].label}.",
+            lc.host, [lc.host], [ca(c) for c in in_path], [], refs("cloudflare", *BROWSER_KEYS)))
+        in_path = []
     if in_path:
         names = ", ".join(c.get("subject_cn") or "?" for c in in_path)
         windows = (f" Windows stops trusting P-256 root certificates on {SOURCES['windows_roots'].label}, "
@@ -436,7 +458,8 @@ def _headline(scan: ScanInput, findings: list[Finding], verdict: str, live: dict
         f = codes.get("P256_CA_CHAIN")
         hosts = [lc.host for lc in (scan.chain, scan.alt_chain) if lc and lc.ok]
         bad = sorted({fd.location for fd in findings if fd.code == "P256_CA_CHAIN"})
-        if f and len(hosts) == 2 and len(bad) == 1:
+        waiting = sorted({fd.location for fd in findings if fd.code == "P256_CA_CHAIN_CLOUDFLARE"})
+        if f and len(hosts) == 2 and len(bad) == 1 and not waiting:
             good = next(h for h in hosts if h != bad[0])
             win = any(r["key"] == "windows_roots" for r in f.refs)
             when = SOURCES["windows_roots"].label if win else SOURCES["chrome"].label
@@ -450,6 +473,12 @@ def _headline(scan: ScanInput, findings: list[Finding], verdict: str, live: dict
                         "Get a new certificate before February 23.", refs("windows_roots", *BROWSER_KEYS))
             return ("❌", f"Your website will show a security warning starting {SOURCES['chrome'].label}.",
                     "Get a new certificate before March 15.", browser_refs)
+        if waiting and not f:
+            who = waiting[0] if len(hosts) == 2 and len(waiting) == 1 else "Your website"
+            return ("⏳", f"{who} is on a certificate that browsers will block, but Cloudflare is replacing it "
+                          f"automatically by {SOURCES['cloudflare'].label}.",
+                    f"Nothing to do if you use Cloudflare's managed certificates. "
+                    f"Check again after {SOURCES['cloudflare'].label}.", refs("cloudflare", *BROWSER_KEYS))
         if "P256_CA_EXTRA_CERT" in codes:
             f = codes["P256_CA_EXTRA_CERT"]
             return "⚠️", f.title, f.fix, browser_refs

@@ -225,3 +225,43 @@ def test_only_counterpart_answers(index):
     r = evaluate(scan, index, now=NOW)
     assert r.verdict == "fail" and not r.errors
     assert any("Could not connect to shop.test" in n for n in r.notes)
+
+
+def test_cloudflare_site_fixes_itself(index):
+    scan = ScanInput(input_type="domain", target="cf.test",
+                     chain=live_chain("cf.test", "leaf_p256_under_p384", "int_p256", "root_p384", cloudflare=True))
+    r = evaluate(scan, index, now=NOW)
+    assert r.verdict == "warn" and r.icon == "⏳" and r.critical_count == 0
+    assert r.headline == ("Your website is on a certificate that browsers will block, but Cloudflare is "
+                          "replacing it automatically by January 15, 2027.")
+    assert r.fix.startswith("Nothing to do if you use Cloudflare's managed certificates.")
+    assert "January 15, 2027" in r.fix and any(x["key"] == "cloudflare" for x in r.headline_refs)
+    assert r.also.startswith("If your app pins this certificate")
+
+
+def test_non_cloudflare_site_still_fails(index):
+    scan = ScanInput(input_type="domain", target="x.test",
+                     chain=live_chain("x.test", "leaf_p256_under_p384", "int_p256", "root_p384"))
+    r = evaluate(scan, index, now=NOW)
+    assert r.verdict == "fail" and r.also is None and "Get a new certificate" in r.fix
+
+
+def test_cloudflare_apex_plain_www(index):
+    scan = ScanInput(input_type="domain", target="shop.test",
+                     chain=live_chain("shop.test", "leaf_p256_under_p384", "int_p256", "root_p384", cloudflare=True),
+                     alt_chain=live_chain("www.shop.test", "leaf_p256_under_p384", "int_p384", "root_p384"))
+    r = evaluate(scan, index, now=NOW)
+    assert r.icon == "⏳" and r.headline.startswith("shop.test is on a certificate")
+
+
+def test_app_server_on_cloudflare_is_not_critical(index):
+    scan = ScanInput(input_type="apk", target="a.apk", domains=["api.cf.test"])
+    live = {"api.cf.test": live_chain("api.cf.test", "leaf_p256_under_p384", "int_p256", "root_p384", cloudflare=True)}
+    r = evaluate(scan, index, live=live, now=NOW)
+    assert r.critical_count == 0 and "P256_CA_CHAIN_CLOUDFLARE" in {f.code for f in r.findings}
+
+
+def test_cloudflare_ip_ranges():
+    from pinready.scan.domain import is_cloudflare_ip
+    assert is_cloudflare_ip("104.16.132.229") and is_cloudflare_ip("2606:4700::6810:84e5")
+    assert not is_cloudflare_ip("93.184.215.14") and not is_cloudflare_ip("garbage")

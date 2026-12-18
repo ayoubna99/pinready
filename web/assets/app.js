@@ -188,6 +188,7 @@ const VERDICT = {
   error: { tone: "error", badge: "Couldn't check" },
 };
 const CTA = {
+  wait: "Want us to look at your app's pins before Cloudflare swaps the certificate? Send us your question.",
   fail: "Need help fixing this before it breaks? Free 15-minute check of your fix plan.",
   warn: "Not sure what to do next? Send us your question.",
   error: "Not sure what went wrong? Send us your question.",
@@ -197,7 +198,7 @@ const P256 = "secp256r1";
 
 function render(r, chains = []) {
   lastReport = r;
-  const v = VERDICT[r.verdict] || VERDICT.warn;
+  const v = r.icon === "⏳" ? { tone: "wait", badge: "⏳ Fixes itself" } : VERDICT[r.verdict] || VERDICT.warn;
   const label = r.app_id ? `${r.target}, ${r.app_id}${r.app_version ? " " + r.app_version : ""}` : r.target;
   resultEl.className = `result tone-${v.tone}`;
   resultEl.innerHTML = `
@@ -206,12 +207,19 @@ function render(r, chains = []) {
         <button type="button" class="quiet share" id="share">Share</button></p>
       <h2>${linkDates(r.headline, r.headline_refs)}</h2>
       ${r.fix ? `<p class="fix"><strong>Fix:</strong> ${linkDates(r.fix, r.headline_refs)}</p>` : ""}
+      ${r.also ? `<p class="also">⚠️ ${esc(r.also)} <button type="button" class="link" id="check-app">Check your app →</button></p>` : ""}
     </div>
     ${chains.length ? `<div class="chains">${chains.map(chainHtml).join("")}</div>` : ""}
     <details class="tech"><summary>Technical details</summary>${details(r, chains.length > 0)}</details>
     <div class="help">${cta(v.tone, r)}</div>`;
   resultEl.hidden = false;
   $("#share").addEventListener("click", () => shareCard(r));
+  const checkApp = $("#check-app");
+  if (checkApp) checkApp.addEventListener("click", () => {
+    input.value = "";
+    form.scrollIntoView({ behavior: "smooth", block: "center" });
+    fileInput.click();
+  });
   wireContact(r);
   resultEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }

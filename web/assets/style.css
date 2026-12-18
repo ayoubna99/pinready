@@ -118,6 +118,11 @@ button.quiet:hover { background: var(--paper); filter: none; }
 .tone-warn  { --tone: var(--warn); --wash: var(--warn-wash); }
 .tone-pass  { --tone: var(--pass); --wash: var(--pass-wash); }
 .tone-error { --tone: var(--muted); --wash: var(--paper); }
+.tone-wait  { --tone: var(--cobalt); --wash: color-mix(in srgb, var(--cobalt) 8%, var(--surface)); }
+.verdict .also { margin: .9rem 0 0; padding-top: .9rem; border-top: 1px solid color-mix(in srgb, var(--tone) 25%, transparent); }
+button.link { background: none; border: 0; padding: 0; color: var(--cobalt); font-weight: 650; text-decoration: underline;
+  text-underline-offset: .18em; white-space: normal; }
+button.link:hover { filter: none; text-decoration-thickness: 2px; }
 .verdict-meta { display: flex; flex-wrap: wrap; gap: .4rem .75rem; align-items: baseline; margin: 0 0 .6rem;
   font-size: var(--step--1); }
 .badge { font-weight: 700; color: var(--tone); }

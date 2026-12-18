@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pinready"
-version = "0.0.6"
+version = "0.0.7"
 description = "Will your website or mobile app keep working through the 2027 ECDSA P-256 CA distrust?"
 readme = "README.md"
 requires-python = ">=3.9"

@@ -66,4 +66,8 @@ def test_fetch_chain_local_server(tmp_path, index):
     assert [c["subject_cn"] for c in lc.cas] == ["Local P256 Intermediate"]
     assert lc.cloudflare
     r = evaluate(ScanInput(input_type="domain", target="localhost", chain=lc), index, now=NOW)
+    # Served by "Cloudflare": its managed certificates are replaced automatically.
+    assert r.verdict == "warn" and r.icon == "⏳" and r.also
+    lc.cloudflare = False
+    r = evaluate(ScanInput(input_type="domain", target="localhost", chain=lc), index, now=NOW)
     assert r.verdict == "fail"

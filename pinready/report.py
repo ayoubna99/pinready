@@ -55,6 +55,8 @@ def render_text(r: Report, verbose: bool = False) -> str:
     L.append(f"{r.icon} {r.headline}{refs.mark(r.headline_refs) if dated else ''}")
     if r.fix:
         L.append(f"   Fix: {r.fix}")
+    if r.also:
+        L.append(f"   ⚠️ {r.also} Check your app: pinready your-app.apk (or .aab / .ipa)")
     shown = [f for f in r.findings if verbose or f.severity != INFO or r.verdict == "pass"]
     if shown:
         L.append("\nDetails:")

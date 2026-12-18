@@ -18,6 +18,25 @@ from ..model import LiveChain
 
 MAX_HOST_LEN = 253
 
+# Cloudflare's published edge ranges (https://www.cloudflare.com/ips/). A server is
+# treated as Cloudflare if it answers from one of these, or its HTTP response says
+# "server: cloudflare" / carries a cf-ray header.
+CLOUDFLARE_NETS = tuple(ipaddress.ip_network(n) for n in (
+    "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22", "141.101.64.0/18",
+    "108.162.192.0/18", "190.93.240.0/20", "188.114.96.0/20", "197.234.240.0/22", "198.41.128.0/17",
+    "162.158.0.0/15", "104.16.0.0/13", "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22",
+    "2400:cb00::/32", "2606:4700::/32", "2803:f800::/32", "2405:b500::/32", "2405:8100::/32",
+    "2a06:98c0::/29", "2c0f:f248::/32",
+))
+
+
+def is_cloudflare_ip(ip: str) -> bool:
+    try:
+        addr = ipaddress.ip_address(ip.split("%")[0])
+    except ValueError:
+        return False
+    return any(addr.version == n.version and addr in n for n in CLOUDFLARE_NETS)
+
 
 # Second-level labels under country codes where the registrable domain has three labels (example.co.uk).
 _SLD = {"co", "com", "net", "org", "gov", "ac", "edu", "or", "ne", "go", "gob", "nic"}
@@ -87,12 +106,15 @@ def _handshake(host: str, port: int, timeout: float, verify: bool, connect_ip: s
                     verified = [_der(c) for c in s.get_verified_chain() or []]
             if not served:
                 served = [s.getpeercert(binary_form=True)]
-            cloudflare = False
+            try:
+                cloudflare = is_cloudflare_ip(sock.getpeername()[0])
+            except OSError:
+                cloudflare = False
             try:
                 s.sendall(f"HEAD / HTTP/1.1\r\nHost: {host}\r\nUser-Agent: pinready\r\n"
                           f"Connection: close\r\n\r\n".encode())
                 head = s.recv(4096).lower()
-                cloudflare = b"\nserver: cloudflare" in head or b"\ncf-ray:" in head
+                cloudflare = cloudflare or b"\nserver: cloudflare" in head or b"\ncf-ray:" in head
             except OSError:
                 pass
             return served, verified, cloudflare

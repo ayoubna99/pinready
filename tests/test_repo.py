@@ -95,3 +95,18 @@ def test_local_folder_uses_same_rules(index, tmp_path):
     (tmp_path / "src" / "A.kt").write_text(f'"sha256/{spki("root_p384")}"')
     scan = scan_target(str(tmp_path), index)
     assert [p.value for s in scan.pin_sets for p in s.pins] == [spki("root_p384")]
+
+
+@pytest.mark.parametrize("pasted", ["https://github.com/square/okhttp\u200b", " <https://github.com/square/okhttp> ",
+                                    '"github.com/square/okhttp"', "\ufeffgithub.com/square/okhttp/"])
+def test_pasted_repo_urls(pasted):
+    assert detect(pasted) == "repo"
+
+
+def test_code_host_path_on_website_check_explains(index, monkeypatch):
+    from pinready.model import LiveChain
+    from pinready.scan import domain
+    monkeypatch.setattr(domain, "fetch_chain", lambda host: LiveChain(host=host, ok=False, error="x"))
+    scan = scan_target("https://github.com/orgs/acme", index)  # not a repo URL
+    assert scan.input_type == "domain" and scan.target == "github.com"
+    assert any("To scan a repository" in n for n in scan.notes)

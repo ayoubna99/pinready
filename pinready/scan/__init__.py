@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from urllib.parse import urlparse
 
 from ..index import CAIndex
 from ..model import ScanInput
@@ -11,7 +12,20 @@ APP_EXT = (".apk", ".aab", ".xapk", ".apks", ".ipa")
 FILE_EXT = (".xml", ".plist", ".pem", ".crt", ".cer", ".der")
 
 
+CODE_HOSTS = ("github.com", "gitlab.com", "bitbucket.org", "codeberg.org")
+_INVISIBLE = dict.fromkeys(map(ord, "\u200b\u200c\u200d\u200e\u200f\u2060\ufeff\u00ad"))
+
+
+def clean(target: str) -> str:
+    """Remove what copy-paste adds: spaces, invisible characters, quotes and <brackets>."""
+    t = target.translate(_INVISIBLE).strip()
+    while len(t) >= 2 and t[0] + t[-1] in ('""', "''", "<>", "``"):
+        t = t[1:-1].strip()
+    return t
+
+
 def detect(target: str) -> str:
+    target = clean(target)
     p = Path(target)
     if p.is_dir():
         return "dir"
@@ -33,6 +47,7 @@ def detect(target: str) -> str:
 
 
 def scan_target(target: str, index: CAIndex) -> ScanInput:
+    target = clean(target)
     kind = detect(target)
     if kind == "dir":
         from .files import scan_dir
@@ -55,6 +70,12 @@ def scan_target(target: str, index: CAIndex) -> ScanInput:
     if not host:
         out.errors.append(f"Not a file, folder or domain: {target}")
         return out
+    path = urlparse(target if "://" in target else "https://" + target).path
+    if path not in ("", "/"):
+        out.notes.append(f"Checked the website {host} only; the rest of the address ({path}) is ignored.")
+        if host.removeprefix("www.") in CODE_HOSTS:
+            out.notes.append("To scan a repository's code, pass https://github.com/OWNER/REPO "
+                             "(or a GitLab URL), or clone it and pass the folder.")
     out.chain = fetch_chain(host)
     if not out.chain.ok:
         out.errors.append(f"Could not connect to {host}: {out.chain.error}")

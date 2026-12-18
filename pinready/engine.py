@@ -440,6 +440,10 @@ def _headline(scan: ScanInput, findings: list[Finding], verdict: str, live: dict
             return "⚠️", f.title, f.fix, browser_refs
         return "✅", "Your website is good to go.", None, []
 
+    if verdict == "error" and scan.input_type == "repo":
+        return "⚠️", "We couldn't check this repository.", "See the error below. You can also clone it and pass the folder.", []
+    if verdict == "error" and scan.input_type == "dir":
+        return "⚠️", "We couldn't check this folder.", "See the error below.", []
     if verdict == "error":
         return "⚠️", "We couldn't read this file.", "Check that it is a valid .apk, .aab, .ipa or network security config.", []
     app_crit = [f for f in crit if f.code not in ("P256_CA_CHAIN",)]

@@ -39,10 +39,17 @@ class _Refs:
         return out
 
 
+KIND_LABEL = {"domain": "Website", "repo": "Repository", "dir": "Folder", "apk": "App", "aab": "App",
+              "ipa": "App", "xml": "Config file", "pem": "Certificate file"}
+
+
 def render_text(r: Report, verbose: bool = False) -> str:
     refs = _Refs()
     L: list[str] = []
     label = r.target + (f" ({r.app_id} {r.app_version or ''})".rstrip() if r.app_id else "")
+    kind = KIND_LABEL.get(r.input_type)
+    if kind:
+        label = f"{kind}: {label}"
     L.append(f"\n{label}")
     dated = any(ref["label"].split(",")[0] in r.headline for ref in r.headline_refs)
     L.append(f"{r.icon} {r.headline}{refs.mark(r.headline_refs) if dated else ''}")

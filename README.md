@@ -26,7 +26,15 @@ pinready example.com
 pinready app-release.apk
 pinready app.aab app.ipa res/xml/network_security_config.xml
 pinready path/to/your/repo          # scans configs, Info.plist, source files, bundled certs
+pinready https://github.com/owner/repo   # a public GitHub or GitLab repo (add /tree/BRANCH for a branch)
 ```
+
+A repository URL downloads only that repo's archive (into memory; nothing is
+written to disk). A bare host like `github.com` is checked as a website. For a
+private repo, clone it and pass the folder. Pins and certificates in test,
+sample and example folders are not counted (they don't ship in the app), and a
+file listing many CAs is treated as a trust store, not a pin set; both are
+mentioned in the notes.
 
 Every run starts with `pinready vX.Y.Z — NG Development (ngdev.org)`, gives a
 one-sentence verdict and a one-sentence fix, then details with sources.
@@ -45,7 +53,7 @@ anywhere unless you pass `--share`.
 
 ## What it checks
 
-**Apps** (`.apk`, `.aab`, `.xapk`/`.apks`, `.ipa`, raw config files, source folders)
+**Apps** (`.apk`, `.aab`, `.xapk`/`.apks`, `.ipa`, raw config files, source folders, public GitHub/GitLab repos)
 - `network_security_config` pins (bare base64 SPKI digests), from binary AXML (APK)
   or aapt2 protobuf XML (AAB), found by content even when resource names are obfuscated
 - `sha256/…` pins, CA-matching bare base64 and hex certificate fingerprints in

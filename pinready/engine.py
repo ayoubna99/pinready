@@ -17,7 +17,7 @@ from .model import LiveChain, Pin, PinSet, ScanInput
 from .sources import BROWSER_KEYS, SOURCES, refs
 
 CRITICAL, HIGH, INFO = "critical", "high", "info"
-APP_TYPES = ("apk", "aab", "ipa", "xml", "dir")
+APP_TYPES = ("apk", "aab", "ipa", "xml", "dir", "repo")
 
 
 @dataclass

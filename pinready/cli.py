@@ -76,7 +76,8 @@ def main(argv: list[str] | None = None) -> int:
         description="Will your website or app keep working through the 2027 P-256 CA distrust?",
         epilog=f"Exit codes: 0 pass, 1 warning, 2 fail, 3 error.  {HELP_FOOTER}")
     ap.add_argument("targets", nargs="+", metavar="TARGET",
-                    help="domain/URL, .apk, .aab, .ipa, network_security_config.xml, Info.plist, PEM, or a folder")
+                    help="domain/URL, .apk, .aab, .ipa, network_security_config.xml, Info.plist, PEM, a folder, "
+                         "or a public GitHub/GitLab repo URL")
     out = ap.add_mutually_exclusive_group()
     out.add_argument("--json", action="store_true", help="print JSON")
     out.add_argument("--sarif", action="store_true", help="print SARIF 2.1.0")

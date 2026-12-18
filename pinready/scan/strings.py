@@ -67,5 +67,11 @@ class PinCollector:
                     self._add(v, "cert_hex", loc)
         self.sha1_pins += len(SHA1_PREFIXED.findall(data))
 
+    def merge(self, other: "PinCollector") -> None:
+        for (kind, value), pin in other.pins.items():
+            for loc in pin.locations:
+                self._add(value, kind, loc)
+        self.sha1_pins += other.sha1_pins
+
     def result(self) -> list[Pin]:
         return list(self.pins.values())

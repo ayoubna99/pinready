@@ -109,6 +109,9 @@ for (const t of [form, document.body]) {
 // Warm the checker up when the user shows intent to use a file.
 $("#pick").addEventListener("pointerenter", () => call({ type: "boot", cfg: engineCfg() }).catch(() => {}), { once: true });
 
+// github.com/owner/repo or gitlab.com/group/project: source code, not a website.
+const REPO_URL = /^(https?:\/\/)?(www\.)?(github|gitlab)\.com\/[^\/\s]+\/[^\/\s]+/i;
+
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
   const value = input.value.trim();
@@ -117,7 +120,10 @@ form.addEventListener("submit", async (e) => {
   resultEl.hidden = true;
   try {
     if (chosenFile) await checkApp(chosenFile);
-    else await checkDomain(value);
+    else if (REPO_URL.test(value)) {
+      setStatus("That's a code repository. To check its source, use the pinready command-line tool: pinready " + value
+        + "  (this page checks websites and app files).");
+    } else await checkDomain(value);
   } catch (err) {
     setStatus(err.status === 429 ? "Too many checks from your network. Please try again later."
       : `Sorry, that didn't work: ${err.message}`);

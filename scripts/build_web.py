@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "web" / "py" / "pinready.zip"
 # Modules the browser needs. The CLI, live TLS and index download are left out.
-SKIP = {"cli.py", "__main__.py", "remote.py", "build.py", "ccadb.py", "domain.py"}
+SKIP = {"cli.py", "__main__.py", "remote.py", "build.py", "ccadb.py", "domain.py", "repo.py"}
 
 
 def main() -> int:

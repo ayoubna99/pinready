@@ -26,6 +26,9 @@ def detect(target: str) -> str:
         if head.startswith(b"PK\x03\x04"):
             return "android"
         return "file"
+    from .repo import parse_repo
+    if parse_repo(target):
+        return "repo"
     return "domain"
 
 
@@ -43,6 +46,9 @@ def scan_target(target: str, index: CAIndex) -> ScanInput:
     if kind == "file":
         from .files import scan_file
         return scan_file(Path(target), index)
+    if kind == "repo":
+        from .repo import parse_repo, scan_repo
+        return scan_repo(parse_repo(target), index)
     from .domain import fetch_chain, parse_host
     host = parse_host(target)
     out = ScanInput(input_type="domain", target=host or target)

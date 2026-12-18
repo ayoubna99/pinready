@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pinready"
+version = "0.0.1"
+description = "Will your website or mobile app keep working through the 2027 ECDSA P-256 CA distrust?"
+readme = "README.md"
+requires-python = ">=3.12"
+license = { file = "LICENSE" }
+authors = [{ name = "NG Development", email = "help@ngdev.org" }]
+dependencies = ["cryptography>=42"]
+
+[project.optional-dependencies]
+build = ["requests>=2.31"]
+
+[project.urls]
+Homepage = "https://ngdev.org/pinready"
+
+[tool.setuptools.packages.find]
+include = ["pinready*"]

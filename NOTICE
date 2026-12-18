@@ -1,0 +1,11 @@
+pinready — Copyright (c) 2026 NG Development (ngdev.org). Originally developed by NG Development.
+
+Code is licensed under the Functional Source License, Version 1.1, Apache 2.0
+Future License (FSL-1.1-ALv2, also written FSL-1.1-Apache-2.0). See LICENSE.
+
+The study dataset and report published by NG Development are licensed under
+Creative Commons Attribution 4.0 International (CC BY 4.0):
+https://creativecommons.org/licenses/by/4.0/
+
+CA data in data/index.json is derived from the Common CA Database (CCADB),
+https://www.ccadb.org/

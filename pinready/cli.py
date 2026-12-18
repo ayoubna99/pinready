@@ -15,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from . import BANNER, HELP_FOOTER
 from .engine import Report, evaluate
 from .index.remote import choose_index
-from .report import render_json, render_sarif, render_text, share_payload
+from .report import can_share, render_json, render_sarif, render_text, share_payload
 
 DEFAULT_API = "https://api.ngdev.org/pinready"
 MAX_LIVE_DOMAINS = 15
@@ -54,6 +54,10 @@ def share(reports: list[Report], api: str) -> None:
     import urllib.request
 
     for r in reports:
+        if not can_share(r):
+            print(f"Not sharing {r.target}: only websites and app files with a result can be shared.",
+                  file=sys.stderr)
+            continue
         payload = share_payload(r, "cli_share", opted_in=True)
         print(f"Sharing result summary (no file contents): {json.dumps(payload)}", file=sys.stderr)
         req = urllib.request.Request(api.rstrip("/") + "/results", data=json.dumps(payload).encode(),
@@ -89,12 +93,13 @@ def main(argv: list[str] | None = None) -> int:
     print(BANNER, file=sys.stderr if (args.json or args.sarif) and not args.output else sys.stdout)
     choice = choose_index(args.index, offline=args.offline)
     reports = []
+    failed = False
     for t in args.targets:
         try:
             reports.append(run(t, choice.index, live=not args.no_live, index_notes=choice.notes))
-        except Exception as e:  # keep going with other targets
+        except Exception as e:  # keep going with the other targets
             print(f"Error scanning {t}: {type(e).__name__}: {e}", file=sys.stderr)
-            return 3
+            failed = True
 
     if args.json or args.sarif:
         blob = render_json(reports) if args.json else render_sarif(reports)
@@ -115,7 +120,7 @@ def main(argv: list[str] | None = None) -> int:
         share(reports, args.api)
 
     verdicts = {r.verdict for r in reports}
-    return 3 if "error" in verdicts else 2 if "fail" in verdicts else 1 if "warn" in verdicts else 0
+    return 3 if failed or "error" in verdicts else 2 if "fail" in verdicts else 1 if "warn" in verdicts else 0
 
 
 if __name__ == "__main__":

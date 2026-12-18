@@ -143,3 +143,35 @@ def test_fairplay_detection():
 def test_zip_limits():
     with pytest.raises(UnsafeArchive):
         SafeZip(b"not a zip")
+
+
+def test_compiled_nsc_xml_file(index):
+    scan = scan_bytes(axml(nsc_tree("api.test", [spki("int_p256")])), "network_security_config.xml", index)
+    assert scan.input_type == "xml" and scan.pin_sets
+    assert evaluate(scan, index, now=NOW).verdict == "fail"
+
+
+def test_debug_overrides_anchors_ignored(index):
+    xml = (b'<network-security-config><debug-overrides><trust-anchors><certificates src="@raw/dbg"/>'
+           b'</trust-anchors></debug-overrides></network-security-config>')
+    scan = scan_bytes(xml, "n.xml", index)
+    assert not scan.custom_trust_anchors
+
+
+def test_bad_entry_is_a_limit_not_an_error(index):
+    apk = make_zip({"res/raw/blob": b"\x00" * 10, "classes.dex": b"nothing"})
+    scan = scan_bytes(apk, "app.apk", index)
+    assert not scan.errors
+    assert evaluate(scan, index, now=NOW).verdict == "pass"
+
+
+def test_not_a_zip_is_an_error(index):
+    r = evaluate(scan_bytes(b"PK\x03\x04garbage", "app.apk", index), index, now=NOW)
+    assert r.verdict == "error" and r.headline == "We couldn't read this file."
+
+
+def test_nested_bundle_limit(index):
+    inner = make_zip({"classes.dex": b"x"})
+    xapk = make_zip({f"split{i}.apk": inner for i in range(70)})
+    scan = scan_bytes(xapk, "app.xapk", index)
+    assert scan.errors and "too many" in scan.errors[0]

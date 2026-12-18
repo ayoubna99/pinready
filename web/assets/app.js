@@ -25,27 +25,39 @@ async function api(path, body) {
   let data = null;
   try { data = await res.json(); } catch { /* empty */ }
   if (!res.ok) {
-    const err = new Error((data && (data.detail?.message || data.detail)) || `request failed (${res.status})`);
+    const detail = data && data.detail;
+    const msg = typeof detail === "string" ? detail
+      : res.status === 422 ? "That input isn't valid." : `request failed (${res.status})`;
+    const err = new Error(msg);
     err.status = res.status;
     throw err;
   }
   return data;
 }
 
-// Link every date in a sentence to its source.
+// Link every date in a sentence to its source. Sources are matched to dates in
+// order, so two sources that share a date ("January 15, 2027") each get a link.
 function linkDates(text, refs) {
-  let html = esc(text);
-  const done = new Set();
+  const plain = String(text ?? "");
+  const hits = [];
+  const from = {};
   for (const r of refs || []) {
-    const label = esc(r.label);
-    if (done.has(label) || !html.includes(label)) continue;
-    done.add(label);
-    const tag = r.url
-      ? `<a href="${esc(r.url)}" rel="noopener" target="_blank">${label}</a>`
-      : `<span title="Official source pending">${label}</span>`;
-    html = html.replace(label, tag);
+    const at = plain.indexOf(r.label, from[r.label] ?? 0);
+    if (at < 0) continue;
+    from[r.label] = at + r.label.length;
+    hits.push({ at, r });
   }
-  return html;
+  hits.sort((a, b) => a.at - b.at);
+  let html = "", pos = 0;
+  for (const { at, r } of hits) {
+    if (at < pos) continue;
+    html += esc(plain.slice(pos, at));
+    html += r.url
+      ? `<a href="${esc(r.url)}" rel="noopener" target="_blank">${esc(r.label)}</a>`
+      : `<span title="Official source pending">${esc(r.label)}</span>`;
+    pos = at + r.label.length;
+  }
+  return html + esc(plain.slice(pos));
 }
 
 // ----------------------------------------------------------------- worker
@@ -237,16 +249,17 @@ function cta(tone, r) {
 
 function wireContact(r) {
   const f = $("#contact"), st = $("#contact-status");
+  const field = (name) => f.elements.namedItem(name);
   f.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const email = f.email.value.trim(), question = f.question.value.trim();
+    const email = field("email").value.trim(), question = field("question").value.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { st.textContent = "Please enter a valid email."; return; }
     if (!question) { st.textContent = "Please write your question."; return; }
     f.querySelector("button").disabled = true;
     try {
       await api("/contact", {
-        email, question, target: f.target.value.trim() || null,
-        attached_result: f.attach.checked ? summaryForContact(r) : null,
+        email, question, target: field("target").value.trim() || null,
+        attached_result: field("attach").checked ? summaryForContact(r) : null,
       });
       f.innerHTML = "<p>Thanks! We'll reply by email, usually within one business day.</p>";
     } catch (err) {

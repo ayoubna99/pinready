@@ -155,3 +155,43 @@ def test_never_says_expire_for_distrust(index):
 
 def test_nsc_helper_roundtrip():
     assert "<pin digest" in nsc_xml("a.test", ["x"])
+
+
+def test_private_p256_ca_bundle_is_info(index):
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+    import datetime as dt
+    k = ec.generate_private_key(ec.SECP256R1())
+    n = x509.Name([x509.NameAttribute(NameOID.ORGANIZATION_NAME, "NG Development Test"),
+                   x509.NameAttribute(NameOID.COMMON_NAME, "Private P256 CA")])
+    c = (x509.CertificateBuilder().subject_name(n).issuer_name(n).public_key(k.public_key())
+         .serial_number(1).not_valid_before(dt.datetime(2024, 1, 1)).not_valid_after(dt.datetime(2040, 1, 1))
+         .add_extension(x509.BasicConstraints(ca=True, path_length=None), True).sign(k, hashes.SHA256()))
+    scan = ScanInput(input_type="apk", target="t.apk", bundled_certs=[BundledCert("res/raw/p.pem", describe(c))])
+    r = evaluate(scan, index, now=NOW)
+    assert r.verdict == "pass" and codes(r) == {"BUNDLED_PRIVATE_P256_CA": "info"}
+
+
+def test_ca_names_never_contain_hosts(index):
+    leaf = spki("leaf_p256_under_p384")
+    scan = app_with([leaf], domains=("cf.test",))
+    live = {"cf.test": live_chain("cf.test", "leaf_p256_under_p384", "int_p384", "root_p384", cloudflare=True)}
+    r = evaluate(scan, index, live=live, now=NOW)
+    assert r.high_count >= 1
+    assert all("cf.test" not in n for n in r.ca_names)
+
+
+def test_evaluate_does_not_mutate_scan(index):
+    scan = ScanInput(input_type="apk", target="t.apk")
+    evaluate(scan, index, now=NOW)
+    evaluate(scan, index, now=NOW)
+    assert scan.notes == []
+
+
+def test_critical_dead_pin_wins_headline(index):
+    covered = PinSet(["a.test"], [Pin(spki("expired_ca_p384")), Pin(spki("root_p384"))], "nsc", "x")
+    uncovered = PinSet(["b.test"], [Pin(spki("expired_ca_p384"))], "nsc", "y")
+    r = evaluate(ScanInput(input_type="apk", target="t.apk", pin_sets=[covered, uncovered]), index, now=NOW)
+    assert r.headline == "Your app may already be broken for some users."

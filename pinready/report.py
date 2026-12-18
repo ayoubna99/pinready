@@ -130,18 +130,29 @@ def render_sarif(reports: list[Report]) -> str:
     }, indent=2, ensure_ascii=False)
 
 
+SHAREABLE_TYPES = ("domain", "apk", "aab", "ipa", "xml")
+
+
+def can_share(r: Report) -> bool:
+    return r.input_type in SHAREABLE_TYPES and r.verdict in ("pass", "warn", "fail")
+
+
 def share_payload(r: Report, source: str = "cli_share", opted_in: bool = True) -> dict:
-    """Result summary sent to the pinready API. Never includes file contents."""
-    input_type = r.input_type if r.input_type in ("domain", "apk", "aab", "ipa", "xml") else "xml"
-    verdict = r.verdict if r.verdict in ("pass", "warn", "fail") else "warn"
-    target = (r.app_id or r.target) if opted_in else None
+    """Result summary sent to the pinready API. Never includes file contents or
+    file names: apps are identified only by package id, and only when opted in."""
+    if not can_share(r):
+        raise ValueError(f"{r.input_type} results with verdict {r.verdict} are not shared")
+    input_type = r.input_type
+    verdict = r.verdict
     if input_type == "domain":
         target = r.target
+    else:
+        target = r.app_id if opted_in else None
     return {
         "source": source,
         "input_type": input_type,
         "target": target,
-        "app_version": r.app_version if opted_in else None,
+        "app_version": r.app_version if opted_in and input_type != "domain" else None,
         "verdict": verdict,
         "critical_count": r.critical_count,
         "high_count": r.high_count,

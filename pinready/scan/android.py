@@ -11,10 +11,11 @@ from .certs import CERT_EXT, certs_from_bytes
 from .nsc import is_nsc, parse_nsc
 from .protoxml import parse_proto_xml
 from .strings import PinCollector
-from .zipsafe import SafeZip
+from .zipsafe import MAX_UNCOMPRESSED, SafeZip, UnsafeArchive
 
 MAX_STRING_SCAN = 150 * 1024 * 1024
 MAX_XML = 4 * 1024 * 1024
+MAX_NESTED_APKS = 64
 
 TEXT_ASSET_EXT = (".js", ".json", ".bundle", ".hbc", ".txt", ".cfg", ".conf", ".properties", ".xml", ".yaml", ".yml")
 
@@ -58,16 +59,26 @@ def scan_android(data_or_path, name: str, index: CAIndex) -> ScanInput:
     input_type = "aab" if lower.endswith(".aab") else "apk"
     out = ScanInput(input_type=input_type, target=name)
     collector = PinCollector(index)
-    with SafeZip(data_or_path, name) as z:
-        nested = [n for n in z.names() if n.lower().endswith(".apk")]
-        if lower.endswith((".xapk", ".apks")) or (nested and not z.has("AndroidManifest.xml")):
-            for n in nested:
-                with SafeZip(z.read(n), n) as inner:
-                    _scan_zip(inner, out, collector, index, aab=False, prefix=f"{n}!/")
-        else:
-            aab = z.has("base/manifest/AndroidManifest.xml") or input_type == "aab"
-            out.input_type = "aab" if aab else "apk"
-            _scan_zip(z, out, collector, index, aab=aab, prefix="")
+    try:
+        with SafeZip(data_or_path, name) as z:
+            nested = [n for n in z.names() if n.lower().endswith(".apk")]
+            if lower.endswith((".xapk", ".apks")) or (nested and not z.has("AndroidManifest.xml")):
+                if len(nested) > MAX_NESTED_APKS:
+                    raise UnsafeArchive(f"bundle contains too many APKs ({len(nested)})")
+                budget = MAX_UNCOMPRESSED  # one expansion budget across all inner APKs
+                for n in nested:
+                    with SafeZip(z.read(n), n) as inner:
+                        budget -= sum(i.file_size for i in inner.infos)
+                        if budget < 0:
+                            raise UnsafeArchive("bundle expands beyond the size limit")
+                        _scan_zip(inner, out, collector, index, aab=False, prefix=f"{n}!/")
+            else:
+                aab = z.has("base/manifest/AndroidManifest.xml") or input_type == "aab"
+                out.input_type = "aab" if aab else "apk"
+                _scan_zip(z, out, collector, index, aab=aab, prefix="")
+    except UnsafeArchive as e:
+        out.errors.append(f"Could not read {name}: {e}")
+        return out
     _finish(out, collector)
     return out
 
@@ -93,11 +104,12 @@ def _scan_zip(z: SafeZip, out: ScanInput, collector: PinCollector, index: CAInde
                 if app is not None and app.attr("networkSecurityConfig"):
                     out.notes.append("Manifest declares a network security config.")
         except Exception as e:
-            out.errors.append(f"{prefix}{manifest_name}: could not parse manifest ({e})")
+            out.limits.append(f"Could not read the app manifest ({type(e).__name__}); app name unknown.")
 
     anchor_refs: list[str] = []
     raw_certs = []
     scanned = 0
+    skipped = 0
     for n in z.names():
         kind = _kind(n, aab)
         if kind is None or n == manifest_name:
@@ -128,13 +140,16 @@ def _scan_zip(z: SafeZip, out: ScanInput, collector: PinCollector, index: CAInde
                         collector.scan(z.read(n), loc)
                 continue
             if scanned + size > MAX_STRING_SCAN:
-                out.limits.append(f"Stopped string scan after {scanned // (1024 * 1024)} MB; {loc} not scanned.")
+                skipped += 1
                 continue
             scanned += size
             collector.scan(z.read(n), loc)
         except Exception as e:
-            out.errors.append(f"{loc}: {e}")
+            out.limits.append(f"Could not read {loc} ({type(e).__name__}).")
 
+    if skipped:
+        out.limits.append(f"Scanned the first {scanned // (1024 * 1024)} MB of code and assets; "
+                          f"{skipped} larger file(s) were not searched for pins.")
     if anchor_refs:
         out.custom_trust_anchors = True
         named = {a.split("/")[-1] for a in anchor_refs if not a.startswith("@0x")}

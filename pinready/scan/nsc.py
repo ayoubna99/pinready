@@ -20,10 +20,14 @@ def parse_nsc(root: Node, location: str) -> tuple[list[PinSet], list[str], list[
     anchors: list[str] = []
     all_domains: list[str] = []
 
-    for ta in root.iter("certificates"):
-        src = ta.attr("src")
-        if src and src not in ("system", "user"):
-            anchors.append(src)
+    # Trust anchors in base-config / domain-config (debug-overrides only apply to debug builds).
+    for section in root.children:
+        if section.tag == "debug-overrides":
+            continue
+        for ta in section.iter("certificates"):
+            src = ta.attr("src")
+            if src and src not in ("system", "user"):
+                anchors.append(src)
 
     def walk(dc: Node, inherited: PinSet | None) -> None:
         domains = [d.text.strip().lower() for d in dc.find_all("domain") if d.text.strip()]

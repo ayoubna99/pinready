@@ -112,15 +112,15 @@ def classify(pin: Pin, index: CAIndex, live: list[LiveChain]) -> PinClass:
             return PinClass(pin, "live_leaf", None, lc.leaf["curve"], lc.host)
         for ca in lc.cas:
             if pin.value in (ca["spki_sha256_b64"], ca["cert_sha256_hex"]):
-                role = "p256_ca" if ca["curve"] == P256 else "live_ca"
-                return PinClass(pin, role, None, ca["curve"], lc.host)
+                # Not in CCADB: a private CA, which browsers and OSes do not distrust.
+                return PinClass(pin, "live_ca", None, ca["curve"], lc.host)
     return PinClass(pin, "unknown")
 
 
 def _ca_dict(pc: PinClass) -> dict:
     if pc.key:
-        return pc.key.to_dict()
-    return {"name": pc.label(), "curve": pc.curve, "spki_sha256_b64": pc.pin.value}
+        return {**pc.key.to_dict(), "known": True}
+    return {"name": pc.label(), "curve": pc.curve, "spki_sha256_b64": pc.pin.value, "known": False}
 
 
 def _set_label(ps: PinSet) -> str:
@@ -178,19 +178,23 @@ def evaluate(scan: ScanInput, index: CAIndex, live: dict[str, LiveChain] | None 
         verdict = "fail" if crit else "warn" if high else "pass"
     icon, headline, fix, hrefs = _headline(scan, findings, verdict, live, browser_refs)
 
-    ca_names = sorted({c["name"] for f in findings if f.severity in (CRITICAL, HIGH)
-                       for c in f.cas if c.get("name")})
+    ca_names = sorted({c["name"][:128] for f in findings if f.severity in (CRITICAL, HIGH)
+                       for c in f.cas if c.get("known") and c.get("name")})[:20]
     limits = list(scan.limits)
+    notes = list(scan.notes)
     if verdict != "error" and scan.input_type in APP_TYPES and not any(ps.pins for ps in scan.pin_sets):
-        scan.notes.append("No certificate pins found: the app trusts the system's certificate store and "
-                          "follows the operating system's trust updates.")
+        notes.append("No certificate pins found: the app trusts the system's certificate store and "
+                     "follows the operating system's trust updates.")
+    if any(ps.source == "code" and len(ps.pins) > 1 for ps in scan.pin_sets):
+        limits.append("Pins found in code are checked as one group because the server each pin belongs to "
+                      "can't be read; a backup pin may belong to a different server.")
     return Report(
         tool=BANNER, version=__version__, input_type=scan.input_type, target=scan.target,
         app_id=scan.app_id, app_version=scan.app_version, verdict=verdict, icon=icon,
         headline=headline, fix=fix, headline_refs=hrefs, findings=findings,
         critical_count=crit, high_count=high, ca_names=ca_names,
         live_checks=[_live_summary(lc, index) for lc in live.values()],
-        limits=limits, notes=list(scan.notes) + list(index_notes or []), errors=list(scan.errors),
+        limits=limits, notes=notes + list(index_notes or []), errors=list(scan.errors),
         index={"generated_at": index.generated_at, "origin": index.origin},
     )
 
@@ -308,7 +312,7 @@ def _chain_findings(lc: LiveChain, index: CAIndex, app: bool) -> list[Finding]:
         e = index.by_cert_hex(c["cert_sha256_hex"])
         return {"name": c.get("subject_cn"), "owner": e["ca_owner"] if e else None,
                 "spki_sha256_b64": c["spki_sha256_b64"], "cert_sha256_hex": c["cert_sha256_hex"],
-                "curve": c["curve"], "ca_type": (e or {}).get("ca_type")}
+                "curve": c["curve"], "ca_type": (e or {}).get("ca_type"), "known": bool(e)}
 
     if in_path:
         names = ", ".join(c.get("subject_cn") or "?" for c in in_path)
@@ -360,8 +364,15 @@ def _bundled_findings(scan: ScanInput, index: CAIndex, now: datetime) -> list[Fi
         name = info.get("subject_cn") or info.get("subject") or "certificate"
         cad = {"name": name, "owner": known["ca_owner"] if known else info.get("subject_o"),
                "spki_sha256_b64": info["spki_sha256_b64"], "cert_sha256_hex": info["cert_sha256_hex"],
-               "curve": info["curve"], "status": known["status"] if known else None}
-        if is_ca and info["curve"] == P256:
+               "curve": info["curve"], "status": known["status"] if known else None, "known": bool(known)}
+        if is_ca and info["curve"] == P256 and not known:
+            out.append(Finding(
+                INFO, "BUNDLED_PRIVATE_P256_CA",
+                "Your app ships a private P-256 certificate authority — browsers don't distrust those.",
+                f"{bc.location} contains {name}, a CA with a P-256 key that is not in any public trust store. "
+                f"The 2027 changes only affect publicly trusted CAs, so it keeps working where your app trusts it.",
+                "Nothing to do for 2027.", bc.location, [], [cad], []))
+        elif is_ca and info["curve"] == P256:
             out.append(Finding(
                 HIGH, "BUNDLED_P256_CA",
                 "Your app ships a certificate authority that will be distrusted.",
@@ -408,7 +419,10 @@ def _live_summary(lc: LiveChain, index: CAIndex) -> dict:
 
 def _headline(scan: ScanInput, findings: list[Finding], verdict: str, live: dict[str, LiveChain],
               browser_refs: list[dict]):
-    codes = {f.code: f for f in findings if f.severity in (CRITICAL, HIGH)}
+    codes: dict[str, Finding] = {}
+    for f in findings:  # sorted critical first, so the most severe finding per code wins
+        if f.severity in (CRITICAL, HIGH):
+            codes.setdefault(f.code, f)
     crit = [f for f in findings if f.severity == CRITICAL]
     if scan.input_type == "domain":
         if verdict == "error":

@@ -8,6 +8,7 @@ from pathlib import Path
 
 from ..index import CAIndex
 from ..model import PinSet, ScanInput
+from .axml import is_axml, parse_axml
 from .certs import CERT_EXT, certs_from_bytes
 from .ios import pinsets_from_plist
 from .nsc import is_nsc, parse_nsc
@@ -23,8 +24,9 @@ MAX_FILE = 5 * 1024 * 1024
 
 
 def _xml(out: ScanInput, data: bytes, loc: str) -> bool:
+    """Text XML, or compiled (AXML) XML copied out of an APK."""
     try:
-        root = parse_text_xml(data)
+        root = parse_axml(data) if is_axml(data) else parse_text_xml(data)
     except Exception:
         return False
     if is_nsc(root):
@@ -98,7 +100,7 @@ def scan_dir(root: Path, index: CAIndex) -> ScanInput:
                 elif low.endswith(SOURCE_EXT):
                     collector.scan(p.read_bytes(), rel)
             except OSError as e:
-                out.errors.append(f"{rel}: {e}")
+                out.limits.append(f"Could not read {rel} ({type(e).__name__}).")
         else:
             continue
         break

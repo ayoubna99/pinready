@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from pinready import BANNER  # noqa: E402
 from pinready.cli import run  # noqa: E402
 from pinready.index.remote import choose_index  # noqa: E402
-from pinready.report import share_payload  # noqa: E402
+from pinready.report import can_share, share_payload  # noqa: E402
 from pinready.scan import APP_EXT, FILE_EXT  # noqa: E402
 
 
@@ -71,7 +71,7 @@ def main() -> int:
             row = r.to_dict()
             out.write(json.dumps(row, ensure_ascii=False) + "\n")
             print(f"  {r.icon} {r.target}: {r.headline}")
-            if args.submit:
+            if args.submit and can_share(r):
                 try:
                     submit(share_payload(r, "study", opted_in=True), api, token)
                 except Exception as e:

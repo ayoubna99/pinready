@@ -62,6 +62,8 @@ details.tech summary { cursor: pointer; padding: .8rem 0; font-weight: 600; }
 .cta p { margin: 0 0 .7rem; font-weight: 600; }
 .cta form { display: grid; gap: .5rem; }
 .cta input, .cta textarea { font: inherit; padding: .55rem .65rem; border: 1px solid var(--line); border-radius: 8px; width: 100%; }
+
+.cta input[type=checkbox] { width: auto; margin: 0; }
 .cta textarea { min-height: 5rem; resize: vertical; }
 .cta .row { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
 .cta label.inline { display: flex; gap: .4rem; align-items: center; font-size: .9rem; color: var(--muted); }

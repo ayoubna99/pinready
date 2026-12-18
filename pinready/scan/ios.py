@@ -9,7 +9,7 @@ from ..index import CAIndex
 from ..model import Pin, PinSet, ScanInput
 from .certs import CERT_EXT, certs_from_bytes
 from .strings import PinCollector
-from .zipsafe import SafeZip
+from .zipsafe import SafeZip, UnsafeArchive
 
 MH_MAGIC_64 = 0xFEEDFACF
 MH_MAGIC = 0xFEEDFACE
@@ -84,12 +84,27 @@ def pinsets_from_plist(pl: dict, loc: str) -> list[PinSet]:
 def scan_ipa(data_or_path, name: str, index: CAIndex) -> ScanInput:
     out = ScanInput(input_type="ipa", target=name)
     collector = PinCollector(index)
+    try:
+        _scan(data_or_path, name, out, collector)
+    except UnsafeArchive as e:
+        out.errors.append(f"Could not read {name}: {e}")
+        return out
+    plist_values = {p.value for s in out.pin_sets for p in s.pins}
+    loose = [p for p in collector.result() if p.value not in plist_values]
+    if loose:
+        out.pin_sets.append(PinSet(domains=[], pins=loose, source="code", location=name))
+    out.domains = sorted({d for s in out.pin_sets for d in s.domains})
+    out.limits.append("Pins hidden by obfuscation, encryption or runtime download cannot be seen.")
+    return out
+
+
+def _scan(data_or_path, name: str, out: ScanInput, collector: PinCollector) -> None:
     with SafeZip(data_or_path, name) as z:
         apps = sorted({n.split("/")[1] for n in z.names()
                        if n.startswith("Payload/") and n.count("/") >= 2 and n.split("/")[1].endswith(".app")})
         if not apps:
             out.errors.append("No Payload/*.app found; is this an .ipa?")
-            return out
+            return
         app = f"Payload/{apps[0]}/"
         executable = None
         if z.has(app + "Info.plist"):
@@ -100,32 +115,33 @@ def scan_ipa(data_or_path, name: str, index: CAIndex) -> ScanInput:
                 executable = pl.get("CFBundleExecutable")
                 out.pin_sets.extend(pinsets_from_plist(pl, app + "Info.plist"))
             except Exception as e:
-                out.errors.append(f"Info.plist: {e}")
+                out.limits.append(f"Could not read Info.plist ({type(e).__name__}).")
         binaries = []
         for n in z.names():
             if not n.startswith(app):
                 continue
             rel = n[len(app):]
             low = rel.lower()
-            if low.endswith(CERT_EXT):
-                out.bundled_certs.extend(certs_from_bytes(z.read(n, 1024 * 1024), n) if z.size(n) <= 1024 * 1024 else [])
-            elif rel == executable or (low.startswith("frameworks/") and rel.count("/") == 2
-                                       and rel.split("/")[1].removesuffix(".framework") == rel.split("/")[2]):
-                binaries.append(n)
-            elif low.endswith((".plist", ".json", ".js", ".strings")) and z.size(n) < 8 * 1024 * 1024:
-                collector.scan(z.read(n), n)
+            try:
+                if low.endswith(CERT_EXT):
+                    if z.size(n) <= 1024 * 1024:
+                        out.bundled_certs.extend(certs_from_bytes(z.read(n, 1024 * 1024), n))
+                elif rel == executable or (low.startswith("frameworks/") and rel.count("/") == 2
+                                           and rel.split("/")[1].removesuffix(".framework") == rel.split("/")[2]):
+                    binaries.append(n)
+                elif low.endswith((".plist", ".json", ".js", ".strings")) and z.size(n) < 8 * 1024 * 1024:
+                    collector.scan(z.read(n), n)
+            except Exception as e:
+                out.limits.append(f"Could not read {n} ({type(e).__name__}).")
         for n in binaries:
-            data = z.read(n)
+            try:
+                data = z.read(n)
+            except Exception as e:
+                out.limits.append(f"Could not read {n} ({type(e).__name__}).")
+                continue
             if macho_encrypted(data):
                 out.limits.append(f"{n.split('/')[-1]}: binary encrypted — use your own build, not the App Store download.")
                 if n.endswith("/" + (executable or "")):
                     out.notes.append("Main binary is FairPlay-encrypted; pins in code cannot be seen.")
                 continue
             collector.scan(data, n)
-    plist_values = {p.value for s in out.pin_sets for p in s.pins}
-    loose = [p for p in collector.result() if p.value not in plist_values]
-    if loose:
-        out.pin_sets.append(PinSet(domains=[], pins=loose, source="code", location=name))
-    out.domains = sorted({d for s in out.pin_sets for d in s.domains})
-    out.limits.append("Pins hidden by obfuscation, encryption or runtime download cannot be seen.")
-    return out

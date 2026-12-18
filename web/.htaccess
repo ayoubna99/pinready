@@ -18,6 +18,9 @@ RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
   <FilesMatch "\.(html|css|js)$">
     Header set Cache-Control "no-cache"
   </FilesMatch>
+  <FilesMatch "\.(png|woff2)$">
+    Header set Cache-Control "public, max-age=86400"
+  </FilesMatch>
   <FilesMatch "\.(zip|json|sig)$">
     Header set Cache-Control "public, max-age=3600"
   </FilesMatch>

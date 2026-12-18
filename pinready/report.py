@@ -8,7 +8,7 @@ from . import HELP_FOOTER, __version__
 from .engine import CRITICAL, HIGH, INFO, Report
 
 SARIF_NAME = "pinready (NG Development)"
-SARIF_URI = "https://ngdev.org/pinready"
+SARIF_URI = "https://pinready.ngdev.org"
 SEV_LABEL = {CRITICAL: "CRITICAL", HIGH: "HIGH", INFO: "INFO"}
 
 

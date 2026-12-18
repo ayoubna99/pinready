@@ -14,17 +14,18 @@ SKIP = {"cli.py", "__main__.py", "remote.py", "build.py", "ccadb.py", "domain.py
 
 
 def main() -> int:
-    OUT.parent.mkdir(parents=True, exist_ok=True)
+    out = Path(sys.argv[sys.argv.index("--out") + 1]).resolve() if "--out" in sys.argv else OUT
+    out.parent.mkdir(parents=True, exist_ok=True)
     pkg = ROOT / "pinready"
     n = 0
-    with zipfile.ZipFile(OUT, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for p in sorted(pkg.rglob("*")):
             if p.is_dir() or "__pycache__" in p.parts:
                 continue
             if p.suffix == ".py" and p.name not in SKIP or p.name == "index.json":
                 z.write(p, p.relative_to(ROOT).as_posix())
                 n += 1
-    print(f"wrote {OUT.relative_to(ROOT)} ({n} files, {OUT.stat().st_size:,} bytes)")
+    print(f"wrote {out} ({n} files, {out.stat().st_size:,} bytes)")
     return 0
 
 

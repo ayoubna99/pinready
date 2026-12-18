@@ -21,7 +21,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from .store import CAIndex, load_index
 
-INDEX_URL = "https://ngdev.org/pinready/index.json"
+INDEX_URL = "https://pinready.ngdev.org/index.json"
 SIG_URL = INDEX_URL + ".sig"
 
 # Raw 32-byte Ed25519 public keys, base64. More than one allows key rotation.

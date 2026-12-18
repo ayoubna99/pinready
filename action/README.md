@@ -18,4 +18,4 @@ distrust, and uploads findings to GitHub code scanning.
 
 No telemetry: the action never sends results anywhere.
 
-pinready by NG Development · https://ngdev.org/pinready · Questions or help fixing it? help@ngdev.org
+pinready by NG Development · https://pinready.ngdev.org · Questions or help fixing it? help@ngdev.org

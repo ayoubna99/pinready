@@ -80,7 +80,7 @@ info, explicitly not a browser failure.
 `pinready/data/index.json` is built from the public [CCADB](https://www.ccadb.org/resources)
 exports by `scripts/build_index.py` (expired and revoked CAs are kept, because
 shipped apps still pin them). pinready downloads the latest index from
-`https://ngdev.org/pinready/index.json`, uses it only if its Ed25519 signature
+`https://pinready.ngdev.org/index.json`, uses it only if its Ed25519 signature
 verifies against the key built into pinready, and otherwise falls back to the
 bundled copy and says how old it is.
 
@@ -103,6 +103,6 @@ python scripts/batch_study.py --dir apps/ --out study.jsonl
 Code: [FSL-1.1-ALv2](LICENSE) (Functional Source License 1.1, Apache 2.0 future
 license). Study dataset and report: CC BY 4.0. See [NOTICE](NOTICE).
 
-pinready by NG Development · https://ngdev.org/pinready
+pinready by NG Development · https://pinready.ngdev.org
 
 Questions or help fixing it? help@ngdev.org

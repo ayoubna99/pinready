@@ -38,7 +38,7 @@ def test_sarif_driver(index):
     d = json.loads(render_sarif([_report(index)]))
     drv = d["runs"][0]["tool"]["driver"]
     assert drv["name"] == "pinready (NG Development)"
-    assert drv["informationUri"] == "https://ngdev.org/pinready"
+    assert drv["informationUri"] == "https://pinready.ngdev.org"
     assert d["runs"][0]["results"][0]["level"] == "error"
 
 

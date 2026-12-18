@@ -20,7 +20,7 @@ test = ["pytest>=8"]
 pinready = "pinready.cli:main"
 
 [project.urls]
-Homepage = "https://ngdev.org/pinready"
+Homepage = "https://pinready.ngdev.org"
 
 [tool.setuptools.packages.find]
 include = ["pinready*"]

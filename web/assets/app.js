@@ -299,10 +299,10 @@ async function shareCard() {
   g.font = "36px system-ui, -apple-system, Segoe UI, sans-serif";
   g.fillStyle = "#cfe3f3";
   g.fillText("pinready · NG Development", 80, 450);
-  g.fillText("ngdev.org/pinready", 80, 505);
+  g.fillText("pinready.ngdev.org", 80, 505);
   const blob = await new Promise((res) => c.toBlob(res, "image/png"));
   const file = new File([blob], "pinready-checked.png", { type: "image/png" });
-  const text = "✅ Checked for the 2027 certificate changes · NG Development — https://ngdev.org/pinready";
+  const text = "✅ Checked for the 2027 certificate changes · NG Development — https://pinready.ngdev.org";
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file], text }); return; } catch { /* cancelled */ }
   }

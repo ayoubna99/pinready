@@ -137,8 +137,9 @@ async function checkDomain(value) {
   setStatus("Checking the certificate chain…");
   const out = await api("/check/domain", { domain: value });
   setStatus("");
-  render(out.report);
+  render(out.report, [out.chain, out.alt_chain].filter((c) => c && c.ok));
   refreshCounter();
+
 }
 
 async function checkApp(file) {
@@ -180,71 +181,95 @@ function submitSummary(r) {
 }
 
 // ----------------------------------------------------------------- render
-const TONE = { "❌": "red", "⚠️": "yellow", "✅": "green" };
-const CTA = {
-  red: "Need help fixing this before it breaks? Free 15-minute check of your fix plan.",
-  yellow: "Not sure what to do next? Send us your question.",
-  green: "All good! Got other apps or websites? Questions: help@ngdev.org",
+const VERDICT = {
+  fail: { tone: "fail", badge: "Will break" },
+  warn: { tone: "warn", badge: "At risk" },
+  pass: { tone: "pass", badge: "Ready" },
+  error: { tone: "error", badge: "Couldn't check" },
 };
+const CTA = {
+  fail: "Need help fixing this before it breaks? Free 15-minute check of your fix plan.",
+  warn: "Not sure what to do next? Send us your question.",
+  error: "Not sure what went wrong? Send us your question.",
+};
+const SEVERITY = { critical: "Critical", high: "High", info: "Info" };
+const P256 = "secp256r1";
 
-function render(r) {
+function render(r, chains = []) {
   lastReport = r;
-  const tone = TONE[r.icon] || "yellow";
-  const label = r.app_id ? `${r.target} · ${r.app_id}${r.app_version ? " " + r.app_version : ""}` : r.target;
-  resultEl.className = `result tone-${tone}`;
+  const v = VERDICT[r.verdict] || VERDICT.warn;
+  const label = r.app_id ? `${r.target}, ${r.app_id}${r.app_version ? " " + r.app_version : ""}` : r.target;
+  resultEl.className = `result tone-${v.tone}`;
   resultEl.innerHTML = `
     <div class="verdict">
-      <p class="target">${esc(label)}</p>
-      <h2>${esc(r.icon)} ${linkDates(r.headline, r.headline_refs)}</h2>
+      <p class="verdict-meta"><span class="badge">${esc(v.badge)}</span><span class="target">${esc(label)}</span>
+        <button type="button" class="quiet share" id="share">Share</button></p>
+      <h2>${linkDates(r.headline, r.headline_refs)}</h2>
       ${r.fix ? `<p class="fix"><strong>Fix:</strong> ${linkDates(r.fix, r.headline_refs)}</p>` : ""}
     </div>
-    <div class="actions">
-      <button type="button" class="secondary" id="share">Share</button>
-    </div>
-    <details class="tech"><summary>Show technical details</summary>${details(r)}</details>
-    <div class="cta">${cta(tone, r)}</div>`;
+    ${chains.length ? `<div class="chains">${chains.map(chainHtml).join("")}</div>` : ""}
+    <details class="tech"><summary>Technical details</summary>${details(r, chains.length > 0)}</details>
+    <div class="help">${cta(v.tone, r)}</div>`;
   resultEl.hidden = false;
   $("#share").addEventListener("click", () => shareCard(r));
   wireContact(r);
   resultEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
-function details(r) {
+// One row per server: its certificate, then each CA above it. P-256 CA keys are marked.
+function chainHtml(lc) {
+  const certs = [];
+  if (lc.leaf) certs.push({ name: lc.leaf.subject_cn || lc.host, title: "This website's own certificate" });
+  for (const c of lc.cas || []) {
+    if (c.in_verified_path === false) continue;
+    const p256 = c.curve === P256;
+    certs.push({ name: c.subject_cn || "Unnamed CA", p256,
+      title: p256 ? "Certificate authority with a P-256 key" : "Certificate authority" });
+  }
+  return `<div class="chain"><p class="host">${esc(lc.host)}</p><ol class="links">${certs.map((c) =>
+    `<li class="${c.p256 ? "p256" : ""}"><span class="cert" title="${esc(c.title)}">${esc(c.name)}</span></li>`).join("")}</ol></div>`;
+}
+
+function details(r, chainsShown) {
   const parts = [];
   for (const f of r.findings) {
-    const cas = (f.cas || []).map((c) => `<div class="kv">CA: ${esc(c.name || "?")}${c.owner ? " — " + esc(c.owner) : ""}${
-      c.status && c.status !== "active" ? " (" + esc(c.status) + ")" : ""} · SPKI sha256 <code>${esc(c.spki_sha256_b64 || "")}</code></div>`).join("");
+    const cas = (f.cas || []).map((c) => `<div class="kv">CA: ${esc(c.name || "?")}${c.owner ? ", " + esc(c.owner) : ""}${
+      c.status && c.status !== "active" ? " (" + esc(c.status) + ")" : ""}. SPKI sha256 <code>${esc(c.spki_sha256_b64 || "")}</code></div>`).join("");
     const srcs = (f.refs || []).filter((x) => x.url).map((x) => `<a href="${esc(x.url)}" rel="noopener" target="_blank">${esc(x.what)}</a>`);
     parts.push(`<div class="finding ${esc(f.severity)}">
-      <h3><span class="sev">${esc(f.severity)}</span>${linkDates(f.title, f.refs)}</h3>
+      <span class="sev">${esc(SEVERITY[f.severity] || f.severity)}</span>
+      <h3>${linkDates(f.title, f.refs)}</h3>
       <p>${linkDates(f.detail, f.refs)}</p>
       ${f.severity !== "info" ? `<p><strong>Fix:</strong> ${esc(f.fix)}</p>` : ""}
       ${cas}
       ${f.location ? `<div class="kv">Where: <code>${esc(f.location)}</code></div>` : ""}
       ${f.pins && f.pins.length ? `<div class="kv">Pins: ${f.pins.map((p) => `<code>${esc(p)}</code>`).join(" ")}</div>` : ""}
-      ${srcs.length ? `<div class="kv">Sources: ${srcs.join(" · ")}</div>` : ""}
+      ${srcs.length ? `<div class="kv">Sources: ${srcs.join(", ")}</div>` : ""}
     </div>`);
   }
-  if (r.live_checks && r.live_checks.length) {
+  if (!chainsShown && r.live_checks && r.live_checks.length) {
     parts.push(`<p><strong>Servers checked live</strong></p><ul class="small">${r.live_checks.map((l) =>
-      `<li>${esc(l.host)}: ${l.ok ? esc(l.chain) + (l.p256_ca_in_chain.length ? " — P-256 CA: " + esc(l.p256_ca_in_chain.join(", ")) : "") : "could not connect"}</li>`).join("")}</ul>`);
+      `<li>${esc(l.host)}: ${l.ok ? esc(l.chain) + (l.p256_ca_in_chain.length ? ". P-256 CA: " + esc(l.p256_ca_in_chain.join(", ")) : "") : "could not connect"}</li>`).join("")}</ul>`);
   }
-  for (const n of r.notes || []) parts.push(`<p class="small">Note: ${esc(n)}</p>`);
+  for (const n of r.notes || []) parts.push(`<p class="small">${esc(n)}</p>`);
   for (const e of r.errors || []) parts.push(`<p class="small">Problem: ${esc(e)}</p>`);
   const limits = [...new Set(r.limits || [])];
   if (limits.length) parts.push(`<p class="small"><strong>Limits:</strong> ${limits.map(esc).join(" ")}</p>`);
-  parts.push(`<p class="small">CA data: CCADB, index built ${esc((r.index.generated_at || "").slice(0, 10))}. ${esc(r.tool)}</p>`);
+  parts.push(`<p class="small">CA data from CCADB, index built ${esc((r.index.generated_at || "").slice(0, 10))}. ${esc(r.tool)}</p>`);
   return parts.join("") || "<p>No details.</p>";
 }
 
 function cta(tone, r) {
   const subject = encodeURIComponent(`pinready: ${r.target}`);
-  return `<p>${tone === "green" ? `All good! Got other apps or websites? Questions: <a href="mailto:help@ngdev.org?subject=${subject}">help@ngdev.org</a>`
+  return `<p>${tone === "pass" ? `All good. Got other apps or websites? Questions: <a href="mailto:help@ngdev.org?subject=${subject}">help@ngdev.org</a>`
       : `${esc(CTA[tone])} <a href="mailto:help@ngdev.org?subject=${subject}">help@ngdev.org</a>`}</p>
     <form id="contact" novalidate>
-      <input type="email" name="email" required maxlength="254" placeholder="Your email *" autocomplete="email">
-      <textarea name="question" required maxlength="5000" placeholder="Your question *"></textarea>
-      <input type="text" name="target" maxlength="253" placeholder="App or website (optional)" value="${esc(r.app_id || (r.input_type === "domain" ? r.target : ""))}">
+      <label class="sr-only" for="c-email">Your email</label>
+      <input id="c-email" type="email" name="email" required maxlength="254" placeholder="Your email" autocomplete="email">
+      <label class="sr-only" for="c-question">Your question</label>
+      <textarea id="c-question" name="question" required maxlength="5000" placeholder="Your question"></textarea>
+      <label class="sr-only" for="c-target">App or website (optional)</label>
+      <input id="c-target" type="text" name="target" maxlength="253" placeholder="App or website (optional)" value="${esc(r.app_id || (r.input_type === "domain" ? r.target : ""))}">
       <div class="row">
         <label class="inline"><input type="checkbox" name="attach" checked> Attach my result</label>
         <button type="submit">Send</button>
@@ -287,19 +312,24 @@ function summaryForContact(r) {
 
 // ------------------------------------------------------------ share card
 async function shareCard() {
+  const font = '"Schibsted Grotesk", system-ui, sans-serif';
+  try { await document.fonts.load(`700 72px ${font}`); } catch { /* system font is fine */ }
   const c = document.createElement("canvas");
   c.width = 1200; c.height = 630;
   const g = c.getContext("2d");
-  g.fillStyle = "#12324a"; g.fillRect(0, 0, 1200, 630);
-  g.fillStyle = "#3fb37f"; g.fillRect(0, 590, 1200, 40);
-  g.fillStyle = "#fff";
-  g.font = "bold 64px system-ui, -apple-system, Segoe UI, sans-serif";
-  g.fillText("✅ Checked for the 2027", 80, 250);
-  g.fillText("certificate changes", 80, 330);
-  g.font = "36px system-ui, -apple-system, Segoe UI, sans-serif";
-  g.fillStyle = "#cfe3f3";
-  g.fillText("pinready · NG Development", 80, 450);
-  g.fillText("pinready.ngdev.org", 80, 505);
+  g.fillStyle = "#17201c"; g.fillRect(0, 0, 1200, 630);
+  g.fillStyle = "#77d4a6"; g.fillRect(80, 120, 56, 8);
+  g.fillStyle = "#ffffff";
+  g.font = `750 76px ${font}`;
+  g.fillText("Checked for the 2027", 80, 250);
+  g.fillText("certificate changes", 80, 340);
+  g.fillStyle = "#97a39d";
+  g.font = `500 34px ${font}`;
+  g.fillText("pinready.ngdev.org", 80, 520);
+  g.fillText("by NG Development", 80, 566);
+  g.fillStyle = "#ffffff";
+  g.font = `800 40px ${font}`;
+  g.fillText("pinready", 80, 100);
   const blob = await new Promise((res) => c.toBlob(res, "image/png"));
   const file = new File([blob], "pinready-checked.png", { type: "image/png" });
   const text = "✅ Checked for the 2027 certificate changes · NG Development — https://pinready.ngdev.org";
@@ -322,3 +352,49 @@ async function refreshCounter() {
   } catch { /* the page works without it */ }
 }
 refreshCounter();
+
+// --------------------------------------------------------------- timeline
+// The dates come from the list in the page (each linked to its source); this adds the
+// "today" marker and the countdown. Without JavaScript the list alone still reads fine.
+function drawTimeline() {
+  const track = $("#track"), items = [...document.querySelectorAll("#events li")];
+  if (!track || !items.length) return;
+  const DAY = 86400000;
+  const utc = (iso) => Date.parse(iso + "T00:00:00Z");
+  const now = new Date();
+  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const deadline = utc("2027-03-15");
+  const start = Math.min(utc("2026-12-01"), today - 14 * DAY);
+  const end = Math.max(utc("2027-03-31"), today + 14 * DAY);
+  const at = (t) => ((t - start) / (end - start)) * 100;
+  const short = (t) => new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+
+  const dates = [...new Set(items.map((li) => li.dataset.date))].map(utc);
+  for (const li of items) if (utc(li.dataset.date) < today) li.classList.add("past");
+  const close = dates.some((t) => Math.abs(at(t) - at(today)) < 7);
+  // Positions are set through element.style (allowed by the page's CSP), not style="" attributes.
+  const el = (cls, left, label) => {
+    const d = document.createElement("div");
+    d.className = cls;
+    d.style.left = `${left}%`;
+    if (label !== undefined) {
+      const sp = document.createElement("span");
+      sp.textContent = label;
+      d.append(sp, document.createElement("i"));
+    }
+    return d;
+  };
+  const rail = document.createElement("div");
+  rail.className = "rail";
+  const done = el("done", 0);
+  done.style.width = `${at(today)}%`;
+  track.replaceChildren(rail, done,
+    ...dates.map((t) => el(`mark${t === deadline ? " key" : ""}${t < today ? " past" : ""}`, at(t), short(t))),
+    el("mark today", at(today), close ? "\u00a0" : "Today"));
+
+  const days = Math.ceil((deadline - today) / DAY);
+  $("#countdown").textContent = days > 1 ? `${days} days until browsers reject P\u2011256 CA keys.`
+    : days === 1 ? "1 day until browsers reject P\u2011256 CA keys."
+    : days === 0 ? "Browsers start rejecting P\u2011256 CA keys today." : "";
+}
+drawTimeline();

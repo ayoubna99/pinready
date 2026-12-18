@@ -3,14 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>Privacy — pinready</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
-  <header class="top">
-    <a class="brand" href="./">pinready</a>
-    <span class="by">by <a href="https://ngdev.org">NG Development</a></span>
+  <header class="site">
+    <a class="wordmark" href="./">pinready</a>
+    <a class="maker" href="https://ngdev.org">by NG Development</a>
   </header>
   <main class="prose">
     <h1>Privacy</h1>
@@ -31,7 +32,8 @@
       Those lookups send the server names only and are <strong>not recorded</strong>.</p>
 
     <h2>Website checks</h2>
-    <p>To check a website, our server connects to it and reads its public certificate chain. We record the
+    <p>To check a website, our server connects to it and reads its public certificate chain. It also checks
+      the same address with or without <code>www.</code>, because that is often a separate server. We record the
       website address you entered and the result (verdict, counts, certificate authority names), with the
       date and time. We do not record your IP address.</p>
 
@@ -62,10 +64,11 @@
 
     <p>Questions: <a href="mailto:help@ngdev.org">help@ngdev.org</a></p>
   </main>
-  <footer>
-    pinready by <a href="https://ngdev.org">NG Development</a> ·
-    <a href="https://github.com/ngdev/pinready">Source on GitHub</a> ·
-    <a href="https://github.com/ngdev/pinready/blob/main/LICENSE">FSL license</a>
+  <footer class="site">
+    <p>pinready by <a href="https://ngdev.org">NG Development</a> ·
+      <a href="https://github.com/ngdev/pinready">Source on GitHub</a> ·
+      <a href="https://github.com/ngdev/pinready/blob/main/LICENSE">FSL license</a></p>
+    <p><a href="privacy.html">Privacy</a> <a href="mailto:help@ngdev.org">help@ngdev.org</a></p>
   </footer>
 </body>
 </html>

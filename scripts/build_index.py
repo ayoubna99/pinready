@@ -26,7 +26,7 @@ from pinready import BANNER, HELP_FOOTER  # noqa: E402
 from pinready.index import ccadb  # noqa: E402
 
 RAW = ROOT / "data" / "raw"
-OUT = ROOT / "data" / "index.json"
+OUT = ROOT / "pinready" / "data" / "index.json"
 
 
 def download(name: str, url: str, refresh: bool, offline: bool) -> Path:

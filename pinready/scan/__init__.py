@@ -1,0 +1,68 @@
+"""Input detection and dispatch."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from ..index import CAIndex
+from ..model import ScanInput
+
+APP_EXT = (".apk", ".aab", ".xapk", ".apks", ".ipa")
+FILE_EXT = (".xml", ".plist", ".pem", ".crt", ".cer", ".der")
+
+
+def detect(target: str) -> str:
+    p = Path(target)
+    if p.is_dir():
+        return "dir"
+    if p.is_file():
+        low = p.name.lower()
+        if low.endswith(".ipa"):
+            return "ipa"
+        if low.endswith(APP_EXT):
+            return "android"
+        with open(p, "rb") as f:
+            head = f.read(4)
+        if head.startswith(b"PK\x03\x04"):
+            return "android"
+        return "file"
+    return "domain"
+
+
+def scan_target(target: str, index: CAIndex) -> ScanInput:
+    kind = detect(target)
+    if kind == "dir":
+        from .files import scan_dir
+        return scan_dir(Path(target), index)
+    if kind == "ipa":
+        from .ios import scan_ipa
+        return scan_ipa(target, Path(target).name, index)
+    if kind == "android":
+        from .android import scan_android
+        return scan_android(target, Path(target).name, index)
+    if kind == "file":
+        from .files import scan_file
+        return scan_file(Path(target), index)
+    from .domain import fetch_chain, parse_host
+    host = parse_host(target)
+    out = ScanInput(input_type="domain", target=host or target)
+    if not host:
+        out.errors.append(f"Not a file, folder or domain: {target}")
+        return out
+    out.chain = fetch_chain(host)
+    if not out.chain.ok:
+        out.errors.append(f"Could not connect to {host}: {out.chain.error}")
+    return out
+
+
+def scan_bytes(data: bytes, filename: str, index: CAIndex) -> ScanInput:
+    """Entry point for the browser (Pyodide): bytes in, scan out. No network."""
+    low = filename.lower()
+    if low.endswith(".ipa"):
+        from .ios import scan_ipa
+        return scan_ipa(data, filename, index)
+    if low.endswith(APP_EXT) or data[:4] == b"PK\x03\x04":
+        from .android import scan_android
+        return scan_android(data, filename, index)
+    from .files import scan_file
+    return scan_file(Path(filename), index, data=data)

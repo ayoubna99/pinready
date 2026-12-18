@@ -14,9 +14,19 @@ dependencies = ["cryptography>=42"]
 
 [project.optional-dependencies]
 build = ["requests>=2.31"]
+test = ["pytest>=8"]
+
+[project.scripts]
+pinready = "pinready.cli:main"
 
 [project.urls]
 Homepage = "https://ngdev.org/pinready"
 
 [tool.setuptools.packages.find]
 include = ["pinready*"]
+
+[tool.setuptools.package-data]
+pinready = ["data/index.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

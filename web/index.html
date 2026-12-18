@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>pinready — will your site or app survive the 2027 certificate changes?</title>
+  <meta name="description" content="Check, in plain words, whether your website or mobile app keeps working through the 2027 ECDSA P-256 certificate authority distrust. Free, by NG Development.">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/style.css">
+  <script src="assets/config.js"></script>
+  <script type="module" src="assets/app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="./">pinready</a>
+    <span class="by">by <a href="https://ngdev.org">NG Development</a></span>
+  </header>
+
+  <main>
+    <section class="hero">
+      <h1>Will your website or app keep working in 2027?</h1>
+      <p class="lede">Browsers and operating systems stop trusting certificate authorities with
+        <abbr title="ECDSA keys on the NIST P-256 curve">P-256 keys</abbr>
+        starting <a href="https://blog.google/security/keeping-https-connections-safe-in-chrome/" rel="noopener">March 15, 2027</a>.
+        Find out in seconds whether that affects you.</p>
+    </section>
+
+    <section class="checker" aria-label="Check a website or app">
+      <form id="check-form" class="dropbox" novalidate>
+        <label for="target" class="sr-only">Paste a website or drop your app file</label>
+        <input id="target" name="target" type="text" autocomplete="off" spellcheck="false"
+               placeholder="Paste a website or drop your app file" aria-describedby="hint">
+        <input id="file" type="file" accept=".apk,.aab,.xapk,.apks,.ipa,.xml" hidden>
+        <button type="button" id="pick" class="secondary">Choose file</button>
+        <button type="submit" id="go">Check</button>
+      </form>
+      <p id="hint" class="hint">A website like <code>example.com</code>, or an <code>.apk</code>, <code>.aab</code>,
+        <code>.ipa</code> or <code>network_security_config.xml</code>.
+        <span class="lock">🔒 Your file never leaves your browser.</span></p>
+      <label class="optin"><input type="checkbox" id="optin">
+        Add my result to the public stats (shares app name and result, never the file)</label>
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+    </section>
+
+    <section id="result" class="result" hidden aria-live="polite"></section>
+
+    <section class="counter" id="counter" hidden>
+      <span id="counter-n">0</span> apps and websites checked
+    </section>
+
+    <section class="explain">
+      <h2>What is changing</h2>
+      <ul class="timeline">
+        <li><a href="https://blog.cloudflare.com/pq-your-domain/" rel="noopener">January 15, 2027</a> —
+          Cloudflare finishes moving its managed certificates, including their keys, from P-256 to P-384.</li>
+        <li><a href="https://github.com/apple/apple-root-program/blob/main/policy.md#171-ecdsa-p-256-keys-in-ca-certificates" rel="noopener">January 15, 2027</a> —
+          Certificate authorities may no longer sign certificates with P-256 CA keys (Apple policy).</li>
+        <li><span title="Official Microsoft source pending">February 23, 2027</span> —
+          Windows stops trusting P-256 root certificates.</li>
+        <li><a href="https://blog.google/security/keeping-https-connections-safe-in-chrome/" rel="noopener">March 15, 2027</a> —
+          Chrome, <a href="https://blogs.windows.com/msedgedev/2026/12/04/post-quantum-certificate-changes-coming-to-microsoft-edge/" rel="noopener">Edge</a>,
+          <a href="https://groups.google.com/a/mozilla.org/g/dev-security-policy/c/Hz2eddjL68c" rel="noopener">Firefox</a> and
+          <a href="https://github.com/apple/apple-root-program/blob/main/policy.md#171-ecdsa-p-256-keys-in-ca-certificates" rel="noopener">Apple</a>
+          reject any certificate chain that contains a P-256 CA key.</li>
+      </ul>
+      <p>Websites are fixed by getting a new certificate. Mobile apps that <em>pin</em> a P-256 CA key are
+        harder: they keep the old pin until users install an update, and stop connecting the moment your
+        server switches certificates.</p>
+    </section>
+  </main>
+
+  <footer>
+    pinready by <a href="https://ngdev.org">NG Development</a> ·
+    <a href="https://github.com/ngdev/pinready">Source on GitHub</a> ·
+    <a href="https://github.com/ngdev/pinready/blob/main/LICENSE">FSL license</a> ·
+    <a href="privacy.html">Privacy</a> ·
+    <a href="mailto:help@ngdev.org">help@ngdev.org</a>
+  </footer>
+</body>
+</html>

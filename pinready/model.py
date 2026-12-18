@@ -63,3 +63,10 @@ class ScanInput:
     limits: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
+
+
+def live_chain_from_dict(d: dict) -> LiveChain:
+    """Rebuild a LiveChain from its JSON form (as returned by the pinready API)."""
+    return LiveChain(host=str(d.get("host", "")), ok=bool(d.get("ok")), error=d.get("error"),
+                     leaf=d.get("leaf"), cas=list(d.get("cas") or []), verified=bool(d.get("verified")),
+                     cloudflare=bool(d.get("cloudflare")), notes=list(d.get("notes") or []))

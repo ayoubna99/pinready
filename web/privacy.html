@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy — pinready</title>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="./">pinready</a>
+    <span class="by">by <a href="https://ngdev.org">NG Development</a></span>
+  </header>
+  <main class="prose">
+    <h1>Privacy</h1>
+    <p>pinready is built so that we learn as little as possible. This page lists exactly what is recorded.</p>
+
+    <h2>App files</h2>
+    <p>Your app file (<code>.apk</code>, <code>.aab</code>, <code>.ipa</code>, <code>.xml</code>) is checked
+      <strong>inside your browser</strong>. It is never uploaded. After the check, the page sends us a short
+      result summary:</p>
+    <table>
+      <tr><th>Always sent</th><td>file type, verdict (pass / warn / fail), number of critical and high findings,
+        names of the certificate authorities involved, date and time</td></tr>
+      <tr><th>Only if you tick “Add my result to the public stats”</th><td>the app's package name and version</td></tr>
+      <tr><th>Never sent</th><td>the file or any part of it, file names, pins, your IP address</td></tr>
+    </table>
+    <p>If your app pins certificates for specific servers, the page asks our server to look up those servers'
+      public certificate chains, so it can tell you whether they have already moved to new certificates.
+      Those lookups send the server names only and are <strong>not recorded</strong>.</p>
+
+    <h2>Website checks</h2>
+    <p>To check a website, our server connects to it and reads its public certificate chain. We record the
+      website address you entered and the result (verdict, counts, certificate authority names), with the
+      date and time. We do not record your IP address.</p>
+
+    <h2>Contact form</h2>
+    <p>If you send us a question, we store your email address, your question, the app or website you
+      mention, and, if “Attach my result” is ticked, the result summary shown on the page. We use them
+      only to answer you, and email them to help@ngdev.org.</p>
+
+    <h2>What we never collect</h2>
+    <ul>
+      <li>IP addresses. Rate limiting keeps a short-lived counter in server memory only; it is never written to disk.</li>
+      <li>Cookies, analytics or tracking scripts. This site sets none.</li>
+      <li>App files, file names or the contents of your app.</li>
+    </ul>
+
+    <h2>Public numbers</h2>
+    <p>The counter on the home page and published study figures are totals by verdict, input type and source.
+      App names appear in public stats only for people who ticked the box.</p>
+
+    <h2>Third parties</h2>
+    <p>The in-browser checker loads Pyodide (the Python runtime) from the jsDelivr CDN, which receives a
+      normal web request from your browser. The site is served by our hosting provider, which may keep
+      standard access logs.</p>
+
+    <h2>Command-line tool</h2>
+    <p>The <code>pinready</code> command-line tool and GitHub Action send nothing unless you pass
+      <code>--share</code>, which sends the same result summary as above, including the app or website name.</p>
+
+    <p>Questions: <a href="mailto:help@ngdev.org">help@ngdev.org</a></p>
+  </main>
+  <footer>
+    pinready by <a href="https://ngdev.org">NG Development</a> ·
+    <a href="https://github.com/ngdev/pinready">Source on GitHub</a> ·
+    <a href="https://github.com/ngdev/pinready/blob/main/LICENSE">FSL license</a>
+  </footer>
+</body>
+</html>

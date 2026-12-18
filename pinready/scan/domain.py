@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import ipaddress
 import shutil
 import socket
 import ssl
 import subprocess
+import time
 from urllib.parse import urlparse
 
 from cryptography import x509
@@ -14,15 +16,30 @@ from cryptography.hazmat.primitives.serialization import Encoding
 from ..certinfo import describe, load_any_certs
 from ..model import LiveChain
 
+MAX_HOST_LEN = 253
+
 
 def parse_host(target: str) -> str | None:
+    """Hostname from a domain or URL, lowercased, IDNA-encoded. None if invalid."""
     t = target.strip()
-    if not t or t.startswith("#"):
+    if not t or t.startswith("#") or len(t) > 2048:
         return None
     if "://" not in t:
         t = "https://" + t
-    host = urlparse(t).hostname
-    return host.rstrip(".").lower() if host else None
+    try:
+        host = urlparse(t).hostname
+    except ValueError:
+        return None
+    if not host:
+        return None
+    host = host.rstrip(".").lower()
+    try:
+        host = host.encode("idna").decode("ascii")
+    except UnicodeError:
+        return None
+    if len(host) > MAX_HOST_LEN or not all(c.isalnum() or c in "-._:" for c in host):
+        return None
+    return host
 
 
 def _der(c) -> bytes:
@@ -31,14 +48,20 @@ def _der(c) -> bytes:
     return c.public_bytes(ssl._ssl.ENCODING_DER)  # 3.13+: ssl Certificate objects
 
 
-def _handshake(host: str, port: int, timeout: float, verify: bool):
+def _addr(host: str, connect_ip: str | None, port: int) -> tuple[str, int]:
+    return (connect_ip or host, port)
+
+
+def _handshake(host: str, port: int, timeout: float, verify: bool, connect_ip: str | None):
     ctx = ssl.create_default_context()
     if not verify:
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE
-    with socket.create_connection((host, port), timeout=timeout) as sock:
+    with socket.create_connection(_addr(host, connect_ip, port), timeout=timeout) as sock:
+        sock.settimeout(timeout)
         with ctx.wrap_socket(sock, server_hostname=host) as s:
-            served = verified = []
+            served: list[bytes] = []
+            verified: list[bytes] = []
             if hasattr(s, "get_unverified_chain"):
                 served = [_der(c) for c in s.get_unverified_chain() or []]
                 if verify:
@@ -47,7 +70,8 @@ def _handshake(host: str, port: int, timeout: float, verify: bool):
                 served = [s.getpeercert(binary_form=True)]
             cloudflare = False
             try:
-                s.sendall(f"HEAD / HTTP/1.1\r\nHost: {host}\r\nUser-Agent: pinready\r\nConnection: close\r\n\r\n".encode())
+                s.sendall(f"HEAD / HTTP/1.1\r\nHost: {host}\r\nUser-Agent: pinready\r\n"
+                          f"Connection: close\r\n\r\n".encode())
                 head = s.recv(4096).lower()
                 cloudflare = b"\nserver: cloudflare" in head or b"\ncf-ray:" in head
             except OSError:
@@ -55,28 +79,42 @@ def _handshake(host: str, port: int, timeout: float, verify: bool):
             return served, verified, cloudflare
 
 
-def _openssl_chain(host: str, port: int, timeout: float) -> list[bytes]:
-    if not shutil.which("openssl"):
+def _openssl_chain(host: str, port: int, timeout: float, connect_ip: str | None) -> list[bytes]:
+    """Fallback for Python < 3.13, which cannot return the served chain."""
+    if not shutil.which("openssl") or timeout <= 1:
         return []
+    target = connect_ip or host
+    if ":" in target:
+        target = f"[{target}]"
     try:
-        out = subprocess.run(["openssl", "s_client", "-connect", f"{host}:{port}", "-servername", host,
+        out = subprocess.run(["openssl", "s_client", "-connect", f"{target}:{port}", "-servername", host,
                               "-showcerts"], input=b"", capture_output=True, timeout=timeout).stdout
     except Exception:
         return []
     return [c.public_bytes(Encoding.DER) for c in load_any_certs(out)]
 
 
-def fetch_chain(host: str, port: int = 443, timeout: float = 15.0) -> LiveChain:
+def fetch_chain(host: str, port: int = 443, timeout: float = 15.0, connect_ip: str | None = None) -> LiveChain:
+    """Fetch and describe the TLS chain of `host`.
+
+    `connect_ip` connects to that address (still sending `host` as SNI), so a
+    caller that already resolved and vetted the address is not exposed to DNS
+    rebinding. `timeout` bounds the whole call, not each step.
+    """
+    if connect_ip is not None:
+        ipaddress.ip_address(connect_ip)  # raises on garbage
+    deadline = time.monotonic() + timeout
+    left = lambda: max(0.5, deadline - time.monotonic())  # noqa: E731
     lc = LiveChain(host=host, ok=False)
     served: list[bytes] = []
     verified: list[bytes] = []
     try:
-        served, verified, lc.cloudflare = _handshake(host, port, timeout, verify=True)
+        served, verified, lc.cloudflare = _handshake(host, port, left(), True, connect_ip)
         lc.verified = True
     except ssl.SSLCertVerificationError as e:
         lc.notes.append(f"Certificate did not verify: {e.verify_message or e}")
         try:
-            served, _, lc.cloudflare = _handshake(host, port, timeout, verify=False)
+            served, _, lc.cloudflare = _handshake(host, port, left(), False, connect_ip)
         except Exception as e2:
             lc.error = f"{type(e2).__name__}: {e2}"
             return lc
@@ -84,12 +122,12 @@ def fetch_chain(host: str, port: int = 443, timeout: float = 15.0) -> LiveChain:
         lc.error = f"{type(e).__name__}: {e}"
         return lc
     if len(served) <= 1:
-        served = _openssl_chain(host, port, timeout) or served
-    # The verified path is what clients build; served extras (e.g. cross-certs) also matter
-    # to clients that build different paths, so consider the union of CA certs.
-    seen = set()
-    chain = verified or served
-    for i, der in enumerate(chain + [d for d in served if d not in chain]):
+        served = _openssl_chain(host, port, deadline - time.monotonic(), connect_ip) or served
+    # The verified path is what clients build; extra served certs (e.g. cross-certs)
+    # matter to clients that build other paths, so keep them too, marked as such.
+    seen: set[bytes] = set()
+    ordered = (verified or served) + [d for d in served if d not in verified]
+    for i, der in enumerate(ordered):
         if der in seen:
             continue
         seen.add(der)
@@ -98,7 +136,7 @@ def fetch_chain(host: str, port: int = 443, timeout: float = 15.0) -> LiveChain:
         except Exception as e:
             lc.notes.append(f"Unparsable certificate in chain: {e}")
             continue
-        info["in_verified_path"] = der in verified if verified else None
+        info["in_verified_path"] = (der in verified) if verified else None
         info["served"] = der in served
         if i == 0:
             lc.leaf = info
@@ -106,3 +144,4 @@ def fetch_chain(host: str, port: int = 443, timeout: float = 15.0) -> LiveChain:
             lc.cas.append(info)
     lc.ok = lc.leaf is not None
     return lc
+

@@ -13,6 +13,11 @@ RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
   Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), interest-cohort=()"
   Header always set Cross-Origin-Opener-Policy "same-origin"
   Header always set Strict-Transport-Security "max-age=31536000"
+  # Pages, styles and scripts: browsers check for a newer copy on every visit (cheap, uses ETag),
+  # so a deploy shows up right away.
+  <FilesMatch "\.(html|css|js)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
   <FilesMatch "\.(zip|json|sig)$">
     Header set Cache-Control "public, max-age=3600"
   </FilesMatch>

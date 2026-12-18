@@ -5,5 +5,11 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=(), interest-cohort=()
   Cross-Origin-Opener-Policy: same-origin
 
+/*.html
+  Cache-Control: no-cache
+
+/assets/*
+  Cache-Control: no-cache
+
 /py/*
   Cache-Control: public, max-age=3600

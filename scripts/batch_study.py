@@ -4,7 +4,7 @@
     python scripts/batch_study.py --dir apps/ [--domains domains.txt] --out study.jsonl
 
 To submit results to the study (source=study), set both:
-    PINREADY_API_URL=https://api.ngdev.org/pinready
+    PINREADY_API_URL=https://pinready.ngdev.org/api
     PINREADY_STUDY_TOKEN=<token from the private API>
 and pass --submit. Nothing is sent without --submit.
 """

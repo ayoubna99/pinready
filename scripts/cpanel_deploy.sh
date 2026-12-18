@@ -5,7 +5,19 @@ set -e
 DEST="$1"
 [ -n "$DEST" ] || { echo "usage: $0 DOCUMENT_ROOT" >&2; exit 1; }
 mkdir -p "$DEST/assets" "$DEST/py"
-cp -f web/index.html web/privacy.html web/.htaccess "$DEST/"
+cp -f web/index.html web/privacy.html "$DEST/"
+
+# .htaccess: keep the block cPanel's "Setup Python App" writes (it runs the API at /api).
+BEGIN_MARK="# DO NOT REMOVE. CLOUDLINUX PASSENGER CONFIGURATION BEGIN"
+END_MARK="# DO NOT REMOVE. CLOUDLINUX PASSENGER CONFIGURATION END"
+TMP="$DEST/.htaccess.new"
+: > "$TMP"
+if [ -f "$DEST/.htaccess" ] && grep -qF "$BEGIN_MARK" "$DEST/.htaccess"; then
+  sed -n "/$BEGIN_MARK/,/$END_MARK/p" "$DEST/.htaccess" > "$TMP"
+  echo "" >> "$TMP"
+fi
+cat web/.htaccess >> "$TMP"
+mv -f "$TMP" "$DEST/.htaccess"
 cp -Rf web/assets/. "$DEST/assets/"
 
 for py in python3 /usr/bin/python3 /usr/local/bin/python3 /opt/alt/python311/bin/python3 \

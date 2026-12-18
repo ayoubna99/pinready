@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pinready"
-version = "0.0.4"
+version = "0.0.5"
 description = "Will your website or mobile app keep working through the 2027 ECDSA P-256 CA distrust?"
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.9"
 license = { file = "LICENSE" }
 authors = [{ name = "NG Development", email = "help@ngdev.org" }]
 dependencies = ["cryptography>=42"]

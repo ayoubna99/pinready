@@ -17,7 +17,7 @@ from .engine import Report, evaluate
 from .index.remote import choose_index
 from .report import can_share, render_json, render_sarif, render_text, share_payload
 
-DEFAULT_API = "https://api.ngdev.org/pinready"
+DEFAULT_API = "https://pinready.ngdev.org/api"
 MAX_LIVE_DOMAINS = 15
 
 

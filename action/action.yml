@@ -1,0 +1,67 @@
+name: "pinready — 2027 P-256 CA distrust check"
+description: "Checks app builds, pinning configs and domains for the 2027 ECDSA P-256 CA distrust. By NG Development."
+author: "NG Development (ngdev.org)"
+branding:
+  icon: "shield"
+  color: "blue"
+
+inputs:
+  targets:
+    description: "Space-separated files, folders or domains to check (.apk, .aab, .ipa, network_security_config.xml, Info.plist, PEM, folder, domain)."
+    required: false
+    default: "."
+  fail-on:
+    description: "Fail the job on: critical | high | never"
+    required: false
+    default: "critical"
+  sarif-file:
+    description: "Where to write the SARIF report (empty to skip)."
+    required: false
+    default: "pinready.sarif"
+  live:
+    description: "Check domains found in pinning configs live (true/false)."
+    required: false
+    default: "true"
+
+outputs:
+  verdict:
+    description: "pass | warn | fail | error"
+    value: ${{ steps.run.outputs.verdict }}
+  sarif-file:
+    description: "Path of the SARIF report"
+    value: ${{ inputs.sarif-file }}
+
+runs:
+  using: "composite"
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - name: Install pinready
+      shell: bash
+      run: python -m pip install --quiet "${{ github.action_path }}/.."
+    - name: Run pinready
+      id: run
+      shell: bash
+      env:
+        PINREADY_TARGETS: ${{ inputs.targets }}
+        PINREADY_FAIL_ON: ${{ inputs.fail-on }}
+        PINREADY_SARIF: ${{ inputs.sarif-file }}
+        PINREADY_LIVE: ${{ inputs.live }}
+      run: |
+        set +e
+        live_flag=""
+        [ "$PINREADY_LIVE" = "true" ] || live_flag="--no-live"
+        # shellcheck disable=SC2086
+        pinready $live_flag $PINREADY_TARGETS
+        code=$?
+        if [ -n "$PINREADY_SARIF" ]; then
+          # shellcheck disable=SC2086
+          pinready $live_flag --sarif -o "$PINREADY_SARIF" $PINREADY_TARGETS > /dev/null
+        fi
+        case $code in 0) v=pass;; 1) v=warn;; 2) v=fail;; *) v=error;; esac
+        echo "verdict=$v" >> "$GITHUB_OUTPUT"
+        if [ "$v" = "error" ]; then exit 1; fi
+        if [ "$PINREADY_FAIL_ON" = "critical" ] && [ "$v" = "fail" ]; then exit 1; fi
+        if [ "$PINREADY_FAIL_ON" = "high" ] && { [ "$v" = "fail" ] || [ "$v" = "warn" ]; }; then exit 1; fi
+        exit 0

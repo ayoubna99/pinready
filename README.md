@@ -3,35 +3,92 @@
 **Will your website or mobile app keep working through the 2027 ECDSA P-256 CA distrust?**
 
 pinready tells you, in plain words, whether a site's certificate chain or an
-app's certificate pins depend on a CA key that browsers and operating systems
-stop trusting in 2027.
+app's certificate pins depend on a CA key on the P-256 curve, which browsers and
+operating systems stop trusting in 2027.
 
-> Status: **Phase 0 — validation.** The CA index builder and a validation
-> script are here. The CLI, GitHub Action and website come next.
+## What changes, and when
 
-## Phase 0: build the CA index
+| Date | Change | Source |
+|---|---|---|
+| Jan 15, 2027 | Cloudflare finishes reissuing managed certificates: CA chain **and** leaf key move from P-256 to P-384 | [Cloudflare](https://blog.cloudflare.com/pq-your-domain/) |
+| Jan 15, 2027 | Apple Root Program 2.1: CAs may no longer sign subscriber certificates with P-256 CA keys | [Apple policy §1.7.1](https://github.com/apple/apple-root-program/blob/main/policy.md#171-ecdsa-p-256-keys-in-ca-certificates) |
+| Feb 23, 2027 | Windows removes trust in ECDSA P-256 **root** certificates | official Microsoft source pending |
+| Mar 15, 2027 | Chrome 164+, Edge (and WebView2), Firefox and Apple reject any chain containing a P-256 CA key | [Chrome](https://blog.google/security/keeping-https-connections-safe-in-chrome/) · [Edge](https://blogs.windows.com/msedgedev/2026/12/04/post-quantum-certificate-changes-coming-to-microsoft-edge/) · [Firefox](https://groups.google.com/a/mozilla.org/g/dev-security-policy/c/Hz2eddjL68c) · [Apple](https://github.com/apple/apple-root-program/blob/main/policy.md#171-ecdsa-p-256-keys-in-ca-certificates) |
 
-```bash
-pip install cryptography requests
-python scripts/build_index.py --inspect
-```
+A P-256 key in your *own* (leaf) certificate is fine as long as the CAs above it
+are not P-256.
 
-Downloads the public [CCADB](https://www.ccadb.org/resources) exports
-(`AllCertificateRecordsCSVFormatv5`, `AllCertificatePEMsCSVFormat`, Mozilla
-`PublicAllIntermediateCertsWithPEMCSV`), parses every certificate and writes
-`data/index.json`, keyed by SPKI SHA-256 (base64) and certificate SHA-256 (hex).
-Expired and revoked CAs are kept and tagged, because shipped apps still pin them.
-
-## Phase 0: measure hit rate
+## Install and run
 
 ```bash
-python scripts/validate.py --domains domains.txt --apks apks/ --json-out results.json
+pip install .
+pinready example.com
+pinready app-release.apk
+pinready app.aab app.ipa res/xml/network_security_config.xml
+pinready path/to/your/repo          # scans configs, Info.plist, source files, bundled certs
 ```
 
-Domain checks need a direct connection to port 443 (a TLS-inspecting proxy
-would show its own chain). App checks look for pins in dex, native libraries,
-React Native bundles and XML resources, and for bundled certificates.
-Obfuscated or encrypted strings can hide pins.
+Every run starts with `pinready vX.Y.Z — NG Development (ngdev.org)`, gives a
+one-sentence verdict and a one-sentence fix, then details with sources.
+
+| Option | |
+|---|---|
+| `--json` / `--sarif` | machine-readable output (`-o FILE` to write it to a file) |
+| `-v` | show info findings and every location |
+| `--no-live` | don't check the domains found in an app's pinning config live |
+| `--offline` | don't download the latest signed CA index; use the bundled one |
+| `--index FILE` | use a specific CA index file |
+| `--share` | send the result summary (never file contents) to the public stats. Off by default. |
+
+Exit codes: `0` pass, `1` warning, `2` fail, `3` error. pinready sends nothing
+anywhere unless you pass `--share`.
+
+## What it checks
+
+**Apps** (`.apk`, `.aab`, `.xapk`/`.apks`, `.ipa`, raw config files, source folders)
+- `network_security_config` pins (bare base64 SPKI digests), from binary AXML (APK)
+  or aapt2 protobuf XML (AAB), found by content even when resource names are obfuscated
+- `sha256/…` pins, CA-matching bare base64 and hex certificate fingerprints in
+  `classes*.dex`, native libraries (including Flutter `libapp.so`), React Native
+  bundles, and assets, in ASCII and UTF-16
+- iOS `NSPinnedDomains` and TrustKit pins in `Info.plist`, strings in the app
+  binary and frameworks, and FairPlay detection ("binary encrypted — use your own build")
+- bundled PEM/DER certificates in `assets/`, `res/raw/` and the app bundle
+- the domains in pinning configs, checked live, so you learn when "your website
+  is fixed, but your app isn't"
+
+**Websites**: the live certificate chain, including extra certificates the server sends.
+
+**Rules** (deterministic): a pin to a P-256 CA with no backup to a non-P-256
+key, a pin to an expired or revoked CA, a P-256 CA in a live chain → critical.
+A single pin, a pinned Cloudflare leaf key, a bundled P-256 CA or a bundled
+certificate expiring within 12 months → high. A P-256 leaf under a safe CA →
+info, explicitly not a browser failure.
+
+**Limits**: pins hidden by obfuscation, encryption or runtime download cannot be seen.
+
+## CA index
+
+`pinready/data/index.json` is built from the public [CCADB](https://www.ccadb.org/resources)
+exports by `scripts/build_index.py` (expired and revoked CAs are kept, because
+shipped apps still pin them). pinready downloads the latest index from
+`https://ngdev.org/pinready/index.json`, uses it only if its Ed25519 signature
+verifies against the key built into pinready, and otherwise falls back to the
+bundled copy and says how old it is.
+
+## GitHub Action
+
+See [`action/`](action/README.md).
+
+## Development
+
+```bash
+pip install -e '.[test,build]'
+pytest
+python scripts/build_index.py              # rebuild the CA index from live CCADB
+python scripts/validate.py --domains domains.txt --apks apks/
+python scripts/batch_study.py --dir apps/ --out study.jsonl
+```
 
 ## License
 

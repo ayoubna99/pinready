@@ -4,7 +4,7 @@ Copyright (c) 2026 NG Development (ngdev.org). Originally developed by NG Develo
 Licensed under FSL-1.1-ALv2 (see LICENSE).
 """
 
-__version__ = "0.0.1"
+__version__ = "0.0.2"
 
 BANNER = f"pinready v{__version__} — NG Development (ngdev.org)"
 HELP_FOOTER = "Questions or help fixing it? help@ngdev.org"

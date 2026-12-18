@@ -1,4 +1,9 @@
-# pinready
+<h1>
+  <picture>
+    <source srcset="web/assets/logo-dark.svg" media="(prefers-color-scheme: dark)">
+    <img src="web/assets/logo.svg" alt="pinready" height="56">
+  </picture>
+</h1>
 
 **Will your website or mobile app keep working through the 2027 ECDSA P-256 CA distrust?**
 

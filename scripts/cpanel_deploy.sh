@@ -5,7 +5,7 @@ set -e
 DEST="$1"
 [ -n "$DEST" ] || { echo "usage: $0 DOCUMENT_ROOT" >&2; exit 1; }
 mkdir -p "$DEST/assets" "$DEST/py"
-cp -f web/index.html web/privacy.html "$DEST/"
+cp -f web/index.html web/privacy.html web/favicon.ico "$DEST/"
 
 # .htaccess: keep the block cPanel's "Setup Python App" writes (it runs the API at /api).
 BEGIN_MARK="# DO NOT REMOVE. CLOUDLINUX PASSENGER CONFIGURATION BEGIN"

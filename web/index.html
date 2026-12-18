@@ -21,7 +21,11 @@
   <meta name="twitter:title" content="Will your website or app keep working in 2027?">
   <meta name="twitter:description" content="Free check for the 2027 P-256 certificate changes. Paste a website or drop an app file.">
   <meta name="twitter:image" content="https://pinready.ngdev.org/assets/og.png">
+  <link rel="icon" href="favicon.ico" sizes="48x48">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <meta name="theme-color" content="#f3f5f4" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#121614" media="(prefers-color-scheme: dark)">
   <link rel="preload" href="assets/fonts/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/style.css">
   <script src="assets/config.js"></script>
@@ -29,7 +33,12 @@
 </head>
 <body>
   <header class="site">
-    <a class="wordmark" href="./">pinready</a>
+    <a class="wordmark" href="./">
+      <picture>
+        <source srcset="assets/logo-dark.svg" media="(prefers-color-scheme: dark)">
+        <img src="assets/logo.svg" alt="pinready" width="1087" height="289">
+      </picture>
+    </a>
     <a class="maker" href="https://ngdev.org">by NG Development</a>
   </header>
 

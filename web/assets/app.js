@@ -325,19 +325,24 @@ async function shareCard() {
   const c = document.createElement("canvas");
   c.width = 1200; c.height = 630;
   const g = c.getContext("2d");
-  g.fillStyle = "#17201c"; g.fillRect(0, 0, 1200, 630);
-  g.fillStyle = "#77d4a6"; g.fillRect(80, 120, 56, 8);
+  g.fillStyle = "#12182b"; g.fillRect(0, 0, 1200, 630);
+  g.fillStyle = "#3fcf98"; g.fillRect(80, 150, 56, 8);
   g.fillStyle = "#ffffff";
   g.font = `750 76px ${font}`;
   g.fillText("Checked for the 2027", 80, 250);
   g.fillText("certificate changes", 80, 340);
-  g.fillStyle = "#97a39d";
+  g.fillStyle = "#a3abc2";
   g.font = `500 34px ${font}`;
   g.fillText("pinready.ngdev.org", 80, 520);
   g.fillText("by NG Development", 80, 566);
-  g.fillStyle = "#ffffff";
-  g.font = `800 40px ${font}`;
-  g.fillText("pinready", 80, 100);
+  try {
+    const logo = new Image();
+    logo.src = "assets/logo-dark.svg";
+    await logo.decode();
+    g.drawImage(logo, 80, 60, 240, 240 * 289 / 1087);
+  } catch {
+    g.fillStyle = "#ffffff"; g.font = `800 40px ${font}`; g.fillText("pinready", 80, 100);
+  }
   const blob = await new Promise((res) => c.toBlob(res, "image/png"));
   const file = new File([blob], "pinready-checked.png", { type: "image/png" });
   const text = "✅ Checked for the 2027 certificate changes · NG Development — https://pinready.ngdev.org";

@@ -32,6 +32,10 @@ async function api(path, body) {
     err.status = res.status;
     throw err;
   }
+  if (data === null || typeof data !== "object") {
+    // Not our API answering (e.g. the server's placeholder page during a deploy).
+    throw new Error("the website checker is down for a moment. Please try again in a few minutes");
+  }
   return data;
 }
 
@@ -137,6 +141,7 @@ async function checkDomain(value) {
   setStatus("Checking the certificate chain…");
   const out = await api("/check/domain", { domain: value });
   setStatus("");
+  if (!out.report) throw new Error("the website checker gave an unexpected answer. Please try again in a few minutes");
   render(out.report, [out.chain, out.alt_chain].filter((c) => c && c.ok));
   refreshCounter();
 
